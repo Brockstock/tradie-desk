@@ -75,7 +75,7 @@ export function createCloudBackend(remote, onStatus = () => {}) {
       mirrorOk = res.ok;
       if (!res.ok) scheduleMirror();
       onStatus(state);
-    })().catch((err) => { mirrorOk = false; console.warn("Tradie Desk folder copy failed", err); })
+    })().catch((err) => { mirrorOk = false; console.warn("Tradie Desk folder copy failed", err); scheduleMirror(); })
       .finally(() => {
         mirroring = null;
         if (mirrorAgain) { mirrorAgain = false; scheduleMirror(true); }
