@@ -583,7 +583,9 @@ app.addEventListener("submit", (e) => { e.preventDefault(); saveForm(); });
 
 async function boot() {
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch((e) => console.warn("Offline mode not available", e));
-  const kind = chosenKind();
+  let kind = chosenKind();
+  // A phone that used Demo mode before sign-in existed: show the sign-in screen. Its entries stay on the phone and go up with the first sign-in.
+  if (kind === "local" && (available().google || available().microsoft)) { forget(); kind = null; }
   if (kind) {
     try {
       await start(kind);
