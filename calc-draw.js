@@ -9,7 +9,6 @@ const MIN_PX = 10; // a very long, thin shape still gets drawn this thick
 
 const num = (x, dp = 1) => Number(Number(x).toFixed(dp)).toLocaleString("en-AU");
 const mm = (x) => `${num(x)} mm`;
-const m = (x) => `${num(x, 2)} m`;
 const p = (x) => Number(x.toFixed(1)); // short coordinates
 
 const rect = (x, y, w, h, cls = "m") => `<rect class="${cls}" x="${p(x)}" y="${p(y)}" width="${p(Math.max(w, 0.5))}" height="${p(Math.max(h, 0.5))}"/>`;
@@ -46,16 +45,16 @@ const dims = (b, wLabel, hLabel) => dimH(b.x, b.x + b.w, b.y + b.h + 9, wLabel) 
 
 // ---------------------------------------------------------------- one drawing per calc
 /** Plan view of a flat area with its depth called out (slab, soil). */
-function flatArea(lengthM, widthM, caption) {
-  const b = fit(lengthM, widthM);
-  return rect(b.x, b.y, b.w, b.h) + dims(b, m(lengthM), m(widthM)) + note(caption);
+function flatArea(lengthMm, widthMm, caption) {
+  const b = fit(lengthMm, widthMm);
+  return rect(b.x, b.y, b.w, b.h) + dims(b, mm(lengthMm), mm(widthMm)) + note(caption);
 }
 
 function footing(v, r) {
   const b = fit(v.widthMm, v.depthMm, { x: 48, y: 22, w: 80, h: 104 });
   const [x1, x2, y] = [168, 300, 70];
   return rect(b.x, b.y, b.w, b.h) + dims(b, mm(v.widthMm), mm(v.depthMm)) + text(b.x + b.w / 2, 16, "End view", "middle", "n")
-    + rect(x1, y, x2 - x1, 14) + dimH(x1, x2, y + 24, `${m(v.lengthM)} long`) + text((x1 + x2) / 2, 16, "Trench", "middle", "n")
+    + rect(x1, y, x2 - x1, 14) + dimH(x1, x2, y + 24, `${mm(v.lengthMm)} long`) + text((x1 + x2) / 2, 16, "Trench", "middle", "n")
     + note(`${num(r.m3, 3)} m³ of concrete`);
 }
 
@@ -101,10 +100,10 @@ function stairs(v, r) {
 }
 
 function decking(v, r) {
-  const b = fit(v.lengthM, v.widthM);
+  const b = fit(v.lengthMm, v.widthMm);
   const boards = spread(r.boardRows + 1, b.h).slice(1, -1).map((y) => line(b.x, b.y + y, b.x + b.w, b.y + y, "t")).join("");
   const joists = spread(r.joists, b.w, 7).map((x) => line(b.x + x, b.y, b.x + x, b.y + b.h, "dash")).join("");
-  return rect(b.x, b.y, b.w, b.h) + boards + joists + dims(b, m(v.lengthM), m(v.widthM))
+  return rect(b.x, b.y, b.w, b.h) + boards + joists + dims(b, mm(v.lengthMm), mm(v.widthMm))
     + note(`${num(r.boardRows)} board rows · ${num(r.joists)} joists (dashed)`);
 }
 
@@ -129,13 +128,13 @@ function balusters(v, r) {
 }
 
 function paint(v, r) {
-  if (!v.perimeterM || !v.heightM) return "";
-  const b = fit(v.perimeterM, v.heightM, { ...AREA, h: 96 });
+  if (!v.perimeterMm || !v.heightMm) return "";
+  const b = fit(v.perimeterMm, v.heightMm, { ...AREA, h: 96 });
   const base = b.y + b.h;
   const opening = (count, wMm, hMm, lift, from) => Array.from({ length: Math.min(count || 0, 3) }, (_, i) =>
-    rect(b.x + b.w * (from + i * 0.16), base - (hMm / 1000 + lift) * b.s, Math.max((wMm / 1000) * b.s, 3), Math.max((hMm / 1000) * b.s, 3), "hole")).join("");
-  return rect(b.x, b.y, b.w, b.h) + opening(v.doors, v.doorWMm || 820, v.doorHMm || 2040, 0, 0.08) + opening(v.windows, v.windowWMm || 1200, v.windowHMm || 1200, 0.9, 0.56)
-    + dims(b, `${m(v.perimeterM)} around`, m(v.heightM)) + note(`Walls laid out flat · ${num(r.areaM2)} m² to paint`);
+    rect(b.x + b.w * (from + i * 0.16), base - (hMm + lift) * b.s, Math.max(wMm * b.s, 3), Math.max(hMm * b.s, 3), "hole")).join("");
+  return rect(b.x, b.y, b.w, b.h) + opening(v.doors, v.doorWMm || 820, v.doorHMm || 2040, 0, 0.08) + opening(v.windows, v.windowWMm || 1200, v.windowHMm || 1200, 900, 0.56)
+    + dims(b, `${mm(v.perimeterMm)} around`, mm(v.heightMm)) + note(`Walls laid out flat · ${num(r.areaM2)} m² to paint`);
 }
 
 /** A wall or floor filled with a running pattern of units (bricks, blocks, tiles). */
@@ -153,19 +152,19 @@ function grid(b, unitW, unitH, stagger) {
 
 function bricks(v, r) {
   const unit = UNITS[v.unit || "brick"];
-  const b = fit(v.lengthM, v.heightM);
-  return rect(b.x, b.y, b.w, b.h) + grid(b, (unit.length + 10) / 1000 * b.s, (unit.height + 10) / 1000 * b.s, true)
-    + dims(b, m(v.lengthM), m(v.heightM)) + note(`${num(r.unitsWithWaste)} ${v.unit === "block" ? "blocks" : "bricks"} with waste`);
+  const b = fit(v.lengthMm, v.heightMm);
+  return rect(b.x, b.y, b.w, b.h) + grid(b, (unit.length + 10) * b.s, (unit.height + 10) * b.s, true)
+    + dims(b, mm(v.lengthMm), mm(v.heightMm)) + note(`${num(r.unitsWithWaste)} ${v.unit === "block" ? "blocks" : "bricks"} with waste`);
 }
 
 function tiles(v, r) {
-  const b = fit(v.lengthM, v.widthM);
-  return rect(b.x, b.y, b.w, b.h) + grid(b, (v.tileLMm / 1000) * b.s, (v.tileWMm / 1000) * b.s, false)
-    + dims(b, m(v.lengthM), m(v.widthM)) + note(`${mm(v.tileLMm)} × ${mm(v.tileWMm)} tiles · ${num(r.tilesWithWaste)} with waste`);
+  const b = fit(v.lengthMm, v.widthMm);
+  return rect(b.x, b.y, b.w, b.h) + grid(b, v.tileLMm * b.s, v.tileWMm * b.s, false)
+    + dims(b, mm(v.lengthMm), mm(v.widthMm)) + note(`${mm(v.tileLMm)} × ${mm(v.tileWMm)} tiles · ${num(r.tilesWithWaste)} with waste`);
 }
 
 function wallFraming(v, r) {
-  const b = fit(v.lengthM * 1000, v.heightMm);
+  const b = fit(v.lengthMm, v.heightMm);
   const plate = Math.max(45 * b.s, 2.5);
   const top = plate * v.topPlates;
   const studs = spread(r.studs, b.w - 3, 5).map((x) => rect(b.x + x, b.y + top, 3, b.h - top - plate)).join("");
@@ -174,7 +173,7 @@ function wallFraming(v, r) {
     return line(b.x, y, b.x + b.w, y, "k");
   }).join("");
   return noggins + studs + rect(b.x, b.y, b.w, top) + rect(b.x, b.y + b.h - plate, b.w, plate)
-    + dims(b, m(v.lengthM), mm(v.heightMm)) + note(`${num(r.studs)} studs at ${mm(v.spacingMm)} centres`);
+    + dims(b, mm(v.lengthMm), mm(v.heightMm)) + note(`${num(r.studs)} studs at ${mm(v.spacingMm)} centres`);
 }
 
 function spacing(v, r) {
@@ -193,22 +192,22 @@ function checkSquare(v, r) {
 }
 
 function fencing(v, r) {
-  const b = fit(v.lengthM * 1000, v.heightMm, { ...AREA, h: 96 });
+  const b = fit(v.lengthMm, v.heightMm, { ...AREA, h: 96 });
   const palings = spread(r.palings + 1, b.w, 4).slice(1, -1).map((x) => line(b.x + x, b.y, b.x + x, b.y + b.h, "t")).join("");
   const rails = Array.from({ length: v.rails }, (_, i) => line(b.x, b.y + (b.h * (i + 0.5)) / v.rails, b.x + b.w, b.y + (b.h * (i + 0.5)) / v.rails, "k")).join("");
   const posts = spread(r.posts, b.w, 8).map((x) => line(b.x + x, b.y - 3, b.x + x, b.y + b.h + 5, "k3")).join("");
   return rect(b.x, b.y, b.w, b.h) + palings + rails + posts + line(AREA.x - 14, b.y + b.h, AREA.x + AREA.w + 14, b.y + b.h, "g")
-    + dims(b, m(v.lengthM), mm(v.heightMm)) + note(`${num(r.posts)} posts · bays of ${mm(r.bayMm)}`);
+    + dims(b, mm(v.lengthMm), mm(v.heightMm)) + note(`${num(r.posts)} posts · bays of ${mm(r.bayMm)}`);
 }
 
 function retainingWall(v, r) {
-  const b = fit(v.lengthM * 1000, v.heightMm * 2, { ...AREA, h: 104 });
+  const b = fit(v.lengthMm, v.heightMm * 2, { ...AREA, h: 104 });
   const wallH = b.h / 2;
   const shown = Math.max(1, Math.min(r.rows, Math.floor(wallH / 4)));
   const rows = Array.from({ length: shown - 1 }, (_, i) => line(b.x, b.y + (wallH * (i + 1)) / shown, b.x + b.w, b.y + (wallH * (i + 1)) / shown, "t")).join("");
   const posts = spread(r.posts, b.w, 8).map((x) => line(b.x + x, b.y - 2, b.x + x, b.y + wallH, "k3") + line(b.x + x, b.y + wallH, b.x + x, b.y + b.h, "dash")).join("");
   return rect(b.x, b.y, b.w, wallH) + rows + posts + line(AREA.x - 14, b.y + wallH, AREA.x + AREA.w + 14, b.y + wallH, "g")
-    + dimH(b.x, b.x + b.w, b.y + b.h + 9, m(v.lengthM)) + dimV(b.x - 9, b.y, b.y + wallH, mm(v.heightMm))
+    + dimH(b.x, b.x + b.w, b.y + b.h + 9, mm(v.lengthMm)) + dimV(b.x - 9, b.y, b.y + wallH, mm(v.heightMm))
     + note(`${num(r.sleepers)} sleepers · posts ${mm(r.embedMm)} in the ground`);
 }
 
@@ -216,13 +215,13 @@ function fall(v, r) {
   // the fall is far too small to see at scale, so the slope is drawn exaggerated
   const [x1, x2, y, drop] = [AREA.x, AREA.x + AREA.w, 50, 44];
   return line(x1, y, x2, y, "dash") + poly([[x1, y], [x2, y + drop], [x2, y]]) + line(x1, y, x2, y + drop, "k")
-    + dimH(x1, x2, y + drop + 16, `run ${m(v.runM)}`) + dimV(x2 + 9, y, y + drop, mm(r.fallMm), 1)
+    + dimH(x1, x2, y + drop + 16, `run ${mm(v.runMm)}`) + dimV(x2 + 9, y, y + drop, mm(r.fallMm), 1)
     + note(`1 in ${num(r.oneIn)} · ${num(r.percent, 2)}% · slope not to scale`);
 }
 
 const DRAW = {
-  concreteSlab: (v) => flatArea(v.lengthM, v.widthM, `${mm(v.thicknessMm)} thick`),
-  bulkFill: (v) => flatArea(v.lengthM, v.widthM, `${mm(v.depthMm)} deep`),
+  concreteSlab: (v) => flatArea(v.lengthMm, v.widthMm, `${mm(v.thicknessMm)} thick`),
+  bulkFill: (v) => flatArea(v.lengthMm, v.widthMm, `${mm(v.depthMm)} deep`),
   concreteFooting: footing, concretePiers: piers, concreteSteps, stairs, decking, roofPitch, balusters, paint, bricks,
   wallFraming, spacing, checkSquare, tiles, fencing, retainingWall, fall,
 };

@@ -122,7 +122,7 @@ test("next job after finishing: first other open job by name, or null", () => {
 
 test("saved calcs: add/remove are immutable and old docs without calcs work", () => {
   const old = { jobs: [{ id: "j" }], diary: [], defects: [] }; // a doc from before Calcs existed
-  const c = { id: "c1", calcId: "paint", name: "Paint", inputs: { perimeterM: 16 }, summary: "8 L", savedAt: 2, jobId: "j" };
+  const c = { id: "c1", calcId: "paint", name: "Paint", inputs: { perimeterMm: 16000 }, summary: "8 L", savedAt: 2, jobId: "j" };
   const a = L.addCalc(old, c);
   assert.equal(old.calcs, undefined);
   assert.deepEqual(a.calcs, [c]);

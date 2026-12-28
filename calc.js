@@ -52,6 +52,8 @@ function read(inputs, spec) {
     if (!isNum(n)) return { error: `The ${label} needs to be a number.` };
     if (n < 0 || (n === 0 && !opts.zeroOk)) return { error: `The ${label} needs to be more than 0.` };
     v[key] = n;
+    // every size is typed in mm; sums that want metres read the same name without the last "m" (lengthMm → lengthM)
+    if (key.endsWith("Mm")) v[key.slice(0, -1)] = n / 1000;
   }
   return { v };
 }
@@ -71,14 +73,14 @@ function concreteResult(m3, wastePct, warnings = []) {
 const wasteSpec = [["wastePct", "waste %", { default: CONCRETE_WASTE_PCT, zeroOk: true }]];
 
 export function concreteSlab(inputs) {
-  const { v, error } = read(inputs, [["lengthM", "length"], ["widthM", "width"], ["thicknessMm", "thickness"], ...wasteSpec]);
+  const { v, error } = read(inputs, [["lengthMm", "length"], ["widthMm", "width"], ["thicknessMm", "thickness"], ...wasteSpec]);
   if (error) return fail(error);
   const warnings = v.thicknessMm < 75 ? ["That slab is thinner than 75 mm — check the engineer's design."] : [];
   return concreteResult(v.lengthM * v.widthM * (v.thicknessMm / 1000), v.wastePct, warnings);
 }
 
 export function concreteFooting(inputs) {
-  const { v, error } = read(inputs, [["lengthM", "length"], ["widthMm", "width"], ["depthMm", "depth"], ...wasteSpec]);
+  const { v, error } = read(inputs, [["lengthMm", "length"], ["widthMm", "width"], ["depthMm", "depth"], ...wasteSpec]);
   if (error) return fail(error);
   return concreteResult(v.lengthM * (v.widthMm / 1000) * (v.depthMm / 1000), v.wastePct);
 }
@@ -150,9 +152,9 @@ function stairWarnings(riser, going, slope, risers) {
 
 // ---------------------------------------------------------------- 3. decking
 export function decking(inputs) {
-  const { v, error } = read(inputs, [["lengthM", "deck length (along the boards)"], ["widthM", "deck width"],
+  const { v, error } = read(inputs, [["lengthMm", "deck length (along the boards)"], ["widthMm", "deck width"],
     ["boardWidthMm", "board width", { default: 90 }], ["gapMm", "gap between boards", { default: 5, zeroOk: true }],
-    ["stockLengthM", "board stock length", { default: 5.4 }], ["joistSpacingMm", "joist spacing", { default: 450 }],
+    ["stockLengthMm", "board stock length", { default: 5400 }], ["joistSpacingMm", "joist spacing", { default: 450 }],
     ["screwsPerCrossing", "screws per board per joist", { default: 2 }], ["wastePct", "waste %", { default: 10, zeroOk: true }]]);
   if (error) return fail(error);
   const rows = Math.ceil((v.widthM * 1000) / (v.boardWidthMm + v.gapMm) - 1e-9);
@@ -222,7 +224,7 @@ export function balusters(inputs) {
 }
 
 // ---------------------------------------------------------------- 6. paint
-/** Walls from perimeterM × heightM, or a walls list [{ lengthM, heightM }]. */
+/** Walls from perimeterMm × heightMm, or a walls list [{ lengthMm, heightMm }]. */
 export function paint(inputs) {
   const walls = Array.isArray(inputs.walls) && inputs.walls.length ? inputs.walls : null;
   const spec = [["doors", "number of doors", { default: 0, zeroOk: true }], ["doorWMm", "door width", { default: DOOR.w }],
@@ -231,11 +233,11 @@ export function paint(inputs) {
     ["ceilingM2", "ceiling area", { default: 0, zeroOk: true }], ["coats", "number of coats", { default: 2 }],
     ["spreadM2PerL", "spread rate", { default: PAINT_SPREAD }],
     ["price4L", "4 L tin price", { optional: true }], ["price10L", "10 L tin price", { optional: true }]];
-  const { v, error } = read(inputs, walls ? spec : [["perimeterM", "room perimeter"], ["heightM", "wall height"], ...spec]);
+  const { v, error } = read(inputs, walls ? spec : [["perimeterMm", "room perimeter"], ["heightMm", "wall height"], ...spec]);
   if (error) return fail(error);
   let wallM2 = v.perimeterM * v.heightM;
   if (walls) {
-    const checked = walls.map((w, i) => read(w, [["lengthM", `wall ${i + 1} length`], ["heightM", `wall ${i + 1} height`]]));
+    const checked = walls.map((w, i) => read(w, [["lengthMm", `wall ${i + 1} length`], ["heightMm", `wall ${i + 1} height`]]));
     const bad = checked.find((c) => c.error);
     if (bad) return fail(bad.error);
     wallM2 = checked.reduce((sum, c) => sum + c.v.lengthM * c.v.heightM, 0);
@@ -266,7 +268,7 @@ export function tinMix(litres, price4L, price10L) {
 export function bricks(inputs) {
   const unit = UNITS[inputs.unit || "brick"];
   if (!unit) return fail("Please pick brick or block.");
-  const { v, error } = read(inputs, [["lengthM", "wall length"], ["heightM", "wall height"],
+  const { v, error } = read(inputs, [["lengthMm", "wall length"], ["heightMm", "wall height"],
     ["openingsM2", "openings area", { default: 0, zeroOk: true }], ["unitLengthMm", "unit length", { default: unit.length }],
     ["unitHeightMm", "unit height", { default: unit.height }], ["bedWidthMm", "mortar bed width", { default: unit.bedWidth }],
     ["jointMm", "joint thickness", { default: JOINT }], ["wastePct", "waste %", { default: 5, zeroOk: true }],
@@ -293,7 +295,7 @@ export function bricks(inputs) {
 // ---------------------------------------------------------------- 8. wall framing
 export const PLATE_MM = 45; // seasoned framing timber is 35 or 45 thick; 45 is the common plate
 export function wallFraming(inputs) {
-  const { v, error } = read(inputs, [["lengthM", "wall length"], ["heightMm", "wall height", { default: 2400 }],
+  const { v, error } = read(inputs, [["lengthMm", "wall length"], ["heightMm", "wall height", { default: 2400 }],
     ["spacingMm", "stud spacing", { default: 450 }], ["topPlates", "number of top plates", { default: 2 }],
     ["nogginRows", "rows of noggins", { default: 1, zeroOk: true }], ["plateMm", "plate thickness", { default: PLATE_MM }]]);
   if (error) return fail(error);
@@ -331,7 +333,7 @@ export function checkSquare(inputs) {
 
 // ---------------------------------------------------------------- 11. tiles
 export function tiles(inputs) {
-  const { v, error } = read(inputs, [["lengthM", "length"], ["widthM", "width"], ["tileLMm", "tile length", { default: 600 }],
+  const { v, error } = read(inputs, [["lengthMm", "length"], ["widthMm", "width"], ["tileLMm", "tile length", { default: 600 }],
     ["tileWMm", "tile width", { default: 600 }], ["gapMm", "grout gap", { default: 3, zeroOk: true }],
     ["wastePct", "waste %", { default: 10, zeroOk: true }], ["tilesPerBox", "tiles per box", { optional: true }]]);
   if (error) return fail(error);
@@ -346,7 +348,7 @@ export function tiles(inputs) {
 // ---------------------------------------------------------------- 12. paling fence
 export const POST_HOLE = { diameterMm: 300, depthMm: 600 };
 export function fencing(inputs) {
-  const { v, error } = read(inputs, [["lengthM", "fence length"], ["heightMm", "fence height", { default: 1800 }],
+  const { v, error } = read(inputs, [["lengthMm", "fence length"], ["heightMm", "fence height", { default: 1800 }],
     ["postSpacingMm", "post spacing", { default: 2400 }], ["rails", "number of rails", { default: 3 }],
     ["palingWidthMm", "paling width", { default: 100 }], ["palingGapMm", "gap between palings", { default: 0, zeroOk: true }],
     ["holeDiameterMm", "post hole diameter", { default: POST_HOLE.diameterMm }], ["holeDepthMm", "post hole depth", { default: POST_HOLE.depthMm }]]);
@@ -366,7 +368,7 @@ export const BULK = { topsoil: ["Topsoil", 1.3], sand: ["Sand", 1.5], gravel: ["
 export function bulkFill(inputs) {
   const material = BULK[inputs.material || "topsoil"];
   if (!material) return fail("Please pick a material.");
-  const { v, error } = read(inputs, [["lengthM", "length"], ["widthM", "width"], ["depthMm", "depth"], ["extraPct", "extra %", { default: 10, zeroOk: true }]]);
+  const { v, error } = read(inputs, [["lengthMm", "length"], ["widthMm", "width"], ["depthMm", "depth"], ["extraPct", "extra %", { default: 10, zeroOk: true }]]);
   if (error) return fail(error);
   const m3 = v.lengthM * v.widthM * (v.depthMm / 1000);
   const withExtra = m3 * (1 + v.extraPct / 100);
@@ -376,7 +378,7 @@ export function bulkFill(inputs) {
 // ---------------------------------------------------------------- 14. fall
 /** Fall over a run. Give the fall in mm, or a "1 in X" grade. A typed fall wins. */
 export function fall(inputs) {
-  const { v, error } = read(inputs, [["runM", "run (length)"], ["fallMm", "fall", { optional: true }], ["oneIn", "grade (1 in ...)", { optional: true }]]);
+  const { v, error } = read(inputs, [["runMm", "run (length)"], ["fallMm", "fall", { optional: true }], ["oneIn", "grade (1 in ...)", { optional: true }]]);
   if (error) return fail(error);
   if (v.fallMm === undefined && v.oneIn === undefined) return fail("Please enter the fall or the grade.");
   const drop = v.fallMm !== undefined ? v.fallMm : (v.runM * 1000) / v.oneIn;
@@ -387,7 +389,7 @@ export function fall(inputs) {
 // ---------------------------------------------------------------- 15. sleeper retaining wall
 export const RETAINING_ENGINEER_MM = 1000; // most councils (Qld included) want engineering and approval above 1 m
 export function retainingWall(inputs) {
-  const { v, error } = read(inputs, [["lengthM", "wall length"], ["heightMm", "wall height"],
+  const { v, error } = read(inputs, [["lengthMm", "wall length"], ["heightMm", "wall height"],
     ["sleeperLengthMm", "sleeper length", { default: 2400 }], ["sleeperHeightMm", "sleeper height", { default: 200 }],
     ["holeDiameterMm", "post hole diameter", { default: 450 }]]);
   if (error) return fail(error);
@@ -415,9 +417,9 @@ const concrete = {
 
 export const CALCS = [
   { id: "concreteSlab", fn: concreteSlab, name: "Concrete slab", description: "Cubic metres, premix bags and a ready-mix order for a flat slab.",
-    fields: [f("lengthM", "Length", "m"), f("widthM", "Width", "m"), f("thicknessMm", "Thickness", "mm", 100), wasteField], ...concrete },
+    fields: [f("lengthMm", "Length", "mm"), f("widthMm", "Width", "mm"), f("thicknessMm", "Thickness", "mm", 100), wasteField], ...concrete },
   { id: "concreteFooting", fn: concreteFooting, name: "Strip footing", description: "Concrete for a long trench footing.",
-    fields: [f("lengthM", "Total length", "m"), f("widthMm", "Width", "mm", 300), f("depthMm", "Depth", "mm", 400), wasteField], ...concrete },
+    fields: [f("lengthMm", "Total length", "mm"), f("widthMm", "Width", "mm", 300), f("depthMm", "Depth", "mm", 400), wasteField], ...concrete },
   { id: "concretePiers", fn: concretePiers, name: "Piers and post holes", description: "Concrete for round holes.",
     fields: [f("count", "Number of holes", ""), f("diameterMm", "Diameter", "mm", 300), f("depthMm", "Depth", "mm", 600), wasteField], ...concrete },
   { id: "concreteSteps", fn: concreteSteps, name: "Concrete steps", description: "Concrete for solid steps, with an optional top landing.",
@@ -432,11 +434,11 @@ export const CALCS = [
       `First riser cut ${n(r.firstRiserCutMm)} mm`],
     table: (r) => ({ head: ["Tread", "Height (mm)", "From 1st riser (mm)"], rows: r.setOut.map((s) => [s.tread, n(s.heightMm), n(s.fromFirstRiserMm)]) }) },
   { id: "decking", fn: decking, name: "Decking", description: "Boards, joists and screws for a rectangular deck.",
-    fields: [f("lengthM", "Length (along boards)", "m"), f("widthM", "Width", "m"), f("boardWidthMm", "Board width", "mm", 90),
-      f("gapMm", "Gap", "mm", 5), f("stockLengthM", "Board length", "m", 5.4), f("joistSpacingMm", "Joist spacing", "mm", 450),
+    fields: [f("lengthMm", "Length (along boards)", "mm"), f("widthMm", "Width", "mm"), f("boardWidthMm", "Board width", "mm", 90),
+      f("gapMm", "Gap", "mm", 5), f("stockLengthMm", "Board length", "mm", 5400), f("joistSpacingMm", "Joist spacing", "mm", 450),
       f("screwsPerCrossing", "Screws per board per joist", "", 2), f("wastePct", "Waste", "%", 10, false)],
     notes: "Joists include one at each end. Check the board maker's joist span and fixing guide.",
-    lines: (r, v) => [`${plural(r.stockLengths, "board")} of ${n(v.stockLengthM ?? 5.4)} m · ${n(r.screws)} screws`,
+    lines: (r, v) => [`${plural(r.stockLengths, "board")} of ${n(v.stockLengthMm ?? 5400)} mm · ${n(r.screws)} screws`,
       `${n(r.boardLmWithWaste)} lm with waste (${plural(r.boardRows, "row")})`, `${plural(r.joists, "joist")} · ${n(r.joistLm)} lm`] },
   { id: "roofPitch", fn: roofPitch, name: "Roof pitch and rafters", description: "Pitch, rafter length and roof area factor from rise and run or degrees.",
     fields: [f("runMm", "Run (flat, half span)", "mm"), f("riseMm", "Rise", "mm", undefined, false),
@@ -451,7 +453,7 @@ export const CALCS = [
     lines: (r) => [`${plural(r.count, "baluster")} · ${n(r.gapMm)} mm gaps`],
     table: (r) => ({ head: ["Baluster", "Centre from post (mm)"], rows: r.centresMm.map((c, i) => [i + 1, n(c)]) }) },
   { id: "paint", fn: paint, name: "Paint", description: "Litres and tins for a room's walls and ceiling.",
-    fields: [f("perimeterM", "Room perimeter", "m"), f("heightM", "Wall height", "m", 2.4), f("doors", "Doors", "", 1, false),
+    fields: [f("perimeterMm", "Room perimeter", "mm"), f("heightMm", "Wall height", "mm", 2400), f("doors", "Doors", "", 1, false),
       f("windows", "Windows", "", 1, false), f("ceilingM2", "Ceiling area", "m²", 0, false), f("coats", "Coats", "", 2, false),
       f("spreadM2PerL", "Spread rate", "m²/L", PAINT_SPREAD, false)],
     notes: `~${PAINT_SPREAD} m²/L per coat (Dulux and Taubmans quote 12–16). Doors ${DOOR.w}×${DOOR.h}, windows ${WINDOW.w}×${WINDOW.h} taken off.`,
@@ -459,13 +461,13 @@ export const CALCS = [
       `${n(r.areaM2)} m² to paint (walls ${n(r.wallM2)} m²) · ${n(r.litresBought)} L bought`] },
   { id: "bricks", fn: bricks, name: "Bricks and blocks", description: "Bricks or blocks and mortar for a single-skin wall.",
     fields: [{ key: "unit", label: "Type", options: [["brick", "Bricks"], ["block", "Blocks"]], default: "brick", required: false },
-      f("lengthM", "Wall length", "m"), f("heightM", "Wall height", "m"), f("openingsM2", "Openings", "m²", 0, false),
+      f("lengthMm", "Wall length", "mm"), f("heightMm", "Wall height", "mm"), f("openingsM2", "Openings", "m²", 0, false),
       f("wastePct", "Waste", "%", 5, false)],
     notes: `${UNITS.brick.name} or ${UNITS.block.name}, ${JOINT} mm joints. Mortar is a rough guide.`,
     lines: (r, v) => [`${n(r.unitsWithWaste)} ${v.unit === "block" ? "blocks" : "bricks"} with waste`,
       `${n(r.areaM2)} m² · ${n(r.perM2)} per m² · ${n(r.units)} before waste`, `Mortar ~${n(r.mortarM3)} m³`] },
   { id: "wallFraming", fn: wallFraming, name: "Wall framing", description: "Studs, plates and noggins for a straight stud wall.",
-    fields: [f("lengthM", "Wall length", "m"), f("heightMm", "Wall height", "mm", 2400), f("spacingMm", "Stud spacing", "mm", 450),
+    fields: [f("lengthMm", "Wall length", "mm"), f("heightMm", "Wall height", "mm", 2400), f("spacingMm", "Stud spacing", "mm", 450),
       f("topPlates", "Top plates", "", 2, false), f("nogginRows", "Rows of noggins", "", 1, false)],
     notes: `Straight wall with no openings, ${PLATE_MM} mm plates. Add studs for corners, doors and windows. Stud size and spacing come from AS 1684.`,
     lines: (r) => [`${plural(r.studs, "stud")} at ${n(r.studLengthMm)} mm`, `Studs ${n(r.studLm)} lm · plates ${n(r.plateLm)} lm · noggins ${n(r.nogginLm)} lm`,
@@ -480,29 +482,29 @@ export const CALCS = [
     notes: "Measure both diagonals. When they match this number, the corners are square.",
     lines: (r) => [`Diagonal ${n(r.diagonalMm)} mm`, ...(r.threeFourFive ? [`3-4-5 check: ${r.threeFourFive.map(n).join(" · ")} mm`] : [])] },
   { id: "tiles", fn: tiles, name: "Tiles", description: "Tiles and boxes for a floor or wall.",
-    fields: [f("lengthM", "Length", "m"), f("widthM", "Width", "m"), f("tileLMm", "Tile length", "mm", 600), f("tileWMm", "Tile width", "mm", 600),
+    fields: [f("lengthMm", "Length", "mm"), f("widthMm", "Width", "mm"), f("tileLMm", "Tile length", "mm", 600), f("tileWMm", "Tile width", "mm", 600),
       f("gapMm", "Grout gap", "mm", 3, false), f("wastePct", "Waste", "%", 10, false), f("tilesPerBox", "Tiles per box", "", undefined, false)],
     notes: "Counted by area. Allow 10% waste for a straight lay and 15% for diagonal or herringbone.",
     lines: (r) => [`${plural(r.tilesWithWaste, "tile")} with waste${r.boxes ? ` · ${plural(r.boxes, "box", "boxes")}` : ""}`, `${n(r.areaM2)} m² · ${n(r.tiles)} before waste`] },
   { id: "fencing", fn: fencing, name: "Paling fence", description: "Posts, rails, palings and post-hole concrete.",
-    fields: [f("lengthM", "Fence length", "m"), f("heightMm", "Height", "mm", 1800), f("postSpacingMm", "Post spacing", "mm", 2400),
+    fields: [f("lengthMm", "Fence length", "mm"), f("heightMm", "Height", "mm", 1800), f("postSpacingMm", "Post spacing", "mm", 2400),
       f("rails", "Rails", "", 3, false), f("palingWidthMm", "Paling width", "mm", 100, false), f("palingGapMm", "Paling gap", "mm", 0, false)],
     notes: `Posts are evened out along the fence. Holes ${POST_HOLE.diameterMm} mm wide and ${POST_HOLE.depthMm} mm deep. Lapped palings need about half as many again.`,
     lines: (r) => [`${plural(r.posts, "post")} · ${n(r.palings)} palings · ${n(r.railLm)} lm of rail`, `${plural(r.bays, "bay")} of ${n(r.bayMm)} mm · posts ${n(r.postLengthMm)} mm long`,
       `Post holes ${n(r.concreteM3)} m³ · ${n(r.premixBags)} × 20 kg bags`] },
   { id: "retainingWall", fn: retainingWall, name: "Sleeper retaining wall", description: "Sleepers, posts and concrete for a sleeper wall.",
-    fields: [f("lengthM", "Wall length", "m"), f("heightMm", "Wall height", "mm"), f("sleeperLengthMm", "Sleeper length", "mm", 2400),
+    fields: [f("lengthMm", "Wall length", "mm"), f("heightMm", "Wall height", "mm"), f("sleeperLengthMm", "Sleeper length", "mm", 2400),
       f("sleeperHeightMm", "Sleeper height", "mm", 200, false)],
     notes: "Rule of thumb: posts go as deep in the ground as the wall is high, in 450 mm holes. Walls over 1 m need an engineer.",
     lines: (r) => [`${plural(r.sleepers, "sleeper")} · ${plural(r.posts, "post")}`, `${plural(r.rows, "row")} high · ${plural(r.bays, "bay")} · posts ${n(r.postLengthMm)} mm long`,
       `Post holes ${n(r.concreteM3)} m³ · ${n(r.premixBags)} × 20 kg bags`] },
   { id: "bulkFill", fn: bulkFill, name: "Soil, sand and gravel", description: "Cubic metres and rough tonnes of bulk material.",
     fields: [{ key: "material", label: "Material", options: Object.entries(BULK).map(([k, [label]]) => [k, label]), default: "topsoil", required: false },
-      f("lengthM", "Length", "m"), f("widthM", "Width", "m"), f("depthMm", "Depth", "mm", 100), f("extraPct", "Extra for settling", "%", 10, false)],
+      f("lengthMm", "Length", "mm"), f("widthMm", "Width", "mm"), f("depthMm", "Depth", "mm", 100), f("extraPct", "Extra for settling", "%", 10, false)],
     notes: "Tonnes are a rough guide (loose material). Your supplier's figure wins.",
     lines: (r) => [`${n(r.m3WithExtra)} m³ · about ${n(r.tonnes)} t`, `${n(r.m3)} m³ before the extra`] },
   { id: "fall", fn: fall, name: "Fall and grade", description: "Fall over a run for drains, paths and paving.",
-    fields: [f("runM", "Run (length)", "m"), f("oneIn", "Grade: 1 in", "", 100, false), f("fallMm", "Or fall", "mm", undefined, false)],
+    fields: [f("runMm", "Run (length)", "mm"), f("oneIn", "Grade: 1 in", "", 100, false), f("fallMm", "Or fall", "mm", undefined, false)],
     notes: "Type a fall to work out the grade instead. 100 mm sewer drains are usually 1 in 60 at least (AS/NZS 3500.2). Check with your plumber.",
     lines: (r) => [`${n(r.fallMm)} mm fall · 1 in ${n(r.oneIn)}`, `${n(r.percent)}% · ${n(r.angleDeg)}°`] },
 ];
@@ -511,6 +513,10 @@ export const findCalc = (id) => CALCS.find((c) => c.id === id) || null;
 
 /** The typed inputs with each blank box filled by that field's default (what the drawing shows). */
 export const withDefaults = (calc, inputs) => ({ ...Object.fromEntries(calc.fields.filter((fl) => fl.default !== undefined).map((fl) => [fl.key, fl.default])), ...inputs });
+
+/** Calcs saved before every size became mm stored metres under names like lengthM. Returns them as mm. */
+export const toMm = (inputs) => Object.fromEntries(Object.entries(inputs).map(([k, val]) =>
+  (new RegExp(`^(${"lengthM|widthM|heightM|perimeterM|stockLengthM|runM"})$`).test(k) && typeof val === "number" ? [`${k}m`, val * 1000] : [k, val])));
 
 /** Runs a calc and returns { ok, lines, table, warnings } or { ok: false, error }. */
 export function runCalc(calc, inputs) {

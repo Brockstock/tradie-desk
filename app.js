@@ -3,7 +3,7 @@ import * as L from "./logic.js";
 import { available, chosenKind, forget, openStorage } from "./storage/index.js";
 import { buildExports, download, importPack } from "./excel.js";
 import { checkCode, isLicensed, withLicence } from "./licence.js";
-import { CALCS, findCalc, inputsText, plural, runCalc, summaryText, withDefaults } from "./calc.js";
+import { CALCS, findCalc, inputsText, plural, runCalc, summaryText, toMm, withDefaults } from "./calc.js";
 import { drawCalc } from "./calc-draw.js";
 import { brandMark, icon } from "./icons.js";
 
@@ -621,7 +621,7 @@ function calcScreen(id, savedId) {
   const calc = findCalc(id);
   if (!calc) return `${bar("Not found", { back: "#/calcs" })}${emptyState("calcs", "That calc has gone", "Pick another one from the Calcs list.", `<a class="btn primary auto" href="#/calcs">All calcs</a>`)}`;
   const saved = savedId ? doc.calcs.find((c) => c.id === savedId) : null;
-  const inputs = saved?.inputs || Object.fromEntries(calc.fields.filter((fl) => fl.default !== undefined).map((fl) => [fl.key, fl.default]));
+  const inputs = (saved && toMm(saved.inputs)) || Object.fromEntries(calc.fields.filter((fl) => fl.default !== undefined).map((fl) => [fl.key, fl.default]));
   const job = currentJob();
   const field = (fl) => {
     const v = inputs[fl.key];
