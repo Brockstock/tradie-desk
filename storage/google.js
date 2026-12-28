@@ -1,6 +1,8 @@
 // Google Drive adapter. Permission asked: drive.file = only files this app made, plus basic profile.
 // Files live in a "Tradie Desk" folder in the customer's own Drive.
 import { NeedsSignIn } from "./cloud.js";
+import { createDriveFolders } from "./drive-folders.js";
+import { mirrorBytes } from "../excel.js";
 
 const SCOPES = "https://www.googleapis.com/auth/drive.file openid email profile";
 const API = "https://www.googleapis.com/drive/v3/files";
@@ -85,6 +87,11 @@ export function createGoogleRemote(clientId) {
     return id ? call(`${API}/${id}?alt=media`) : null;
   }
 
+  const folders = createDriveFolders({
+    call, appFolder: folder,
+    photoSourceId: async (id) => (await find(`photo-${id}.jpg`, await photoFolder())) || null,
+  });
+
   return {
     kind: "google",
     label: "Google Drive",
@@ -107,6 +114,7 @@ export function createGoogleRemote(clientId) {
       const res = await read(`photo-${id}.jpg`, await photoFolder());
       return res ? res.blob() : null;
     },
+    mirror: (doc, synced) => folders.sync(doc, synced, mirrorBytes),
     async signOut() {
       if (token && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(token, () => {});
       token = null;

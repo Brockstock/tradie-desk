@@ -183,6 +183,7 @@ async function finishJob(id) {
   if (!job || !confirm(`Finish ${job.name}? It moves to Finished jobs. You can reopen it any time.`)) return;
   const nextId = doc.currentJobId === id ? L.nextOpenJobId(doc.jobs, id) : doc.currentJobId;
   if (!(await commit({ ...doc, jobs: L.setFinished(doc.jobs, id, true), currentJobId: nextId }, "Job finished"))) return;
+  store.flush?.(); // write the final Excel copy and rename the Drive folder straight away
   if (!nextId && confirm("No open jobs left. Make a new job now?")) return go("#/edit/jobs/new");
   render();
 }
@@ -191,7 +192,9 @@ async function reopenJob(id) {
   const job = doc.jobs.find((j) => j.id === id);
   if (!job) return;
   const next = { ...doc, jobs: L.setFinished(doc.jobs, id, false), currentJobId: doc.currentJobId || id };
-  if (await commit(next, `${job.name} reopened`)) render();
+  if (!(await commit(next, `${job.name} reopened`))) return;
+  store.flush?.();
+  render();
 }
 
 function listScreen(kind) {

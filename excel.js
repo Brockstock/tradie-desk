@@ -19,26 +19,37 @@ function book(sheets) {
 
 const safeName = (s) => String(s || "Job").replace(/[^\w .-]+/g, "").trim().slice(0, 40) || "Job";
 
+const jobBook = (doc, job) => book([
+  ["Job", L.jobAoa(job, doc.profile), WIDTHS.labels],
+  ["Diary", L.diaryAoa(doc.diary.filter((e) => e.jobId === job.id)), WIDTHS.diary],
+  ["Defects", L.defectsAoa(doc.defects.filter((d) => d.jobId === job.id)), WIDTHS.defects],
+]);
+const uteBook = (doc) => book([
+  ["Your Ute", L.uteAoa(doc.ute, doc.trips), WIDTHS.labels],
+  ["Trips", L.tripsAoa(doc.trips), WIDTHS.trips],
+]);
+const moneyBook = (doc) => book([
+  ["Setup", L.setupAoa(doc.profile), WIDTHS.labels],
+  ["Money Out", L.receiptsAoa(doc.receipts), WIDTHS.receipts],
+]);
+
 /** Builds every export the app offers. Returns [{ file, wb, label }]. */
 export function buildExports(doc) {
   const out = doc.jobs.map((job) => ({
     label: `Site Diary & Defects: ${job.name}`,
     file: `Site-Diary-Defects - ${safeName(job.name)}.xlsx`,
-    wb: book([
-      ["Job", L.jobAoa(job, doc.profile), WIDTHS.labels],
-      ["Diary", L.diaryAoa(doc.diary.filter((e) => e.jobId === job.id)), WIDTHS.diary],
-      ["Defects", L.defectsAoa(doc.defects.filter((d) => d.jobId === job.id)), WIDTHS.defects],
-    ]),
+    wb: jobBook(doc, job),
   }));
-  out.push({ label: "Ute Logbook", file: "Ute-Logbook.xlsx", wb: book([
-    ["Your Ute", L.uteAoa(doc.ute, doc.trips), WIDTHS.labels],
-    ["Trips", L.tripsAoa(doc.trips), WIDTHS.trips],
-  ]) });
-  out.push({ label: "Money Out (Bookkeeping & BAS)", file: "Bookkeeping-BAS-Helper.xlsx", wb: book([
-    ["Setup", L.setupAoa(doc.profile), WIDTHS.labels],
-    ["Money Out", L.receiptsAoa(doc.receipts), WIDTHS.receipts],
-  ]) });
+  out.push({ label: "Ute Logbook", file: "Ute-Logbook.xlsx", wb: uteBook(doc) });
+  out.push({ label: "Money Out (Bookkeeping & BAS)", file: "Bookkeeping-BAS-Helper.xlsx", wb: moneyBook(doc) });
   return out;
+}
+
+/** The .xlsx bytes for one Drive folder copy: key = a job id, "ute" or "money". */
+export function mirrorBytes(doc, key) {
+  const job = doc.jobs.find((j) => j.id === key);
+  const wb = job ? jobBook(doc, job) : key === "ute" ? uteBook(doc) : moneyBook(doc);
+  return XLSX.write(wb, { type: "array", bookType: "xlsx" });
 }
 
 export const download = ({ wb, file }) => XLSX.writeFile(wb, file);

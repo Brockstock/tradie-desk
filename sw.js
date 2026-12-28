@@ -1,7 +1,7 @@
 // Offline: keep the app's own files on the phone. Bump VERSION whenever any file below changes.
-const VERSION = "td-v6";
+const VERSION = "td-v7";
 const FILES = ["./", "index.html", "privacy.html", "styles.css", "app.js", "logic.js", "excel.js", "config.js",
-  "storage/index.js", "storage/local.js", "storage/cloud.js", "storage/google.js", "storage/microsoft.js",
+  "storage/index.js", "storage/local.js", "storage/cloud.js", "storage/google.js", "storage/microsoft.js", "storage/drive-folders.js",
   "vendor/xlsx.full.min.js", "vendor/msal-browser.min.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {

@@ -16,6 +16,13 @@ The phone app that sits between the Excel packs and Repair Manager:
   - **Receipts**: snap the receipt, type the amount and supplier. GST is worked out (amount ÷ 11).
 - **Works with no signal.** It's an installable web app ("Add to Home Screen"). Everything saves on the phone first,
   then goes up to Drive/OneDrive when signal comes back.
+- **Job folders in Google Drive** (automatic): "Tradie Desk/Jobs/<Job name> - <address>" holds an up-to-date
+  "Site Diary & Defects - <job>.xlsx" and a Photos folder with readable names ("2026-12-28 Diary 1.jpg",
+  "Defect 3 - Kitchen.jpg"). Updated at most every 2 minutes after saving, and straight away when a job is finished
+  (folder gets "(Finished DD-MM-YYYY)") or reopened, or the app goes to the background. "Ute Logbook.xlsx" and
+  "Money Out.xlsx" sit in the Tradie Desk folder. Files are found by hidden tags, so they're updated in place, never
+  duplicated, and nothing is ever deleted. The data file stays the real copy; the folders are for reading.
+  (Google only for now; OneDrive later.)
 - **Excel in and out** (in the ☰ menu): export Site Diary & Defects, Ute Logbook and Money Out with the **same
   sheet names and columns as the Excel packs**. Import a pack file and carry on from it. Rows already in the app
   are skipped, so importing twice is safe.
@@ -101,6 +108,5 @@ Once an ID is filled in, its sign-in button appears and Demo mode is hidden.
 - **Two phones at once**: whole-file last-save-wins. Fine for one person; a crew needs per-record merging.
 - **Move up to Repair Manager** button (import jobs, diary, defects).
 - Today's job program, quotes → variations → invoices, who owes me, BAS quarters, rate calculator.
-- A copy of the Excel files saved into the Drive folder automatically (today: export from the menu).
 - Photos removed from an entry stay in storage (harmless clutter).
 - Asking once whether the business is GST registered (the Money Out export sets "Yes"; change it in Excel).

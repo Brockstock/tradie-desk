@@ -281,3 +281,63 @@ export function nextOpenJobId(jobs, finishedId) {
   const open = openJobs(jobs).filter((j) => j.id !== finishedId).sort((a, b) => a.name.localeCompare(b.name));
   return open[0]?.id ?? null;
 }
+
+// ---------------------------------------------------------------- Drive job folders (a readable copy; the data file stays the source of truth)
+/** Makes text safe for a Drive file/folder name: no slashes or odd characters, one line, not too long. */
+export const driveSafe = (s, max = 80) =>
+  String(s ?? "").replace(/[\u0000-\u001f\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max).trim();
+
+const dmy = (ymd) => (isYmd(ymd) ? ymd.split("-").reverse().join("-") : "");
+
+/** "Smith reno - 12 Main St" or "Smith reno - 12 Main St (Finished 28-12-2026)". */
+export function jobFolderName(job) {
+  const base = [driveSafe(job.name) || "Job", driveSafe(job.address)].filter(Boolean).join(" - ");
+  return isFinished(job) ? `${base} (Finished ${dmy(job.finishedAt)})` : base;
+}
+
+export const jobXlsxName = (job) => `Site Diary & Defects - ${driveSafe(job.name) || "Job"}.xlsx`;
+
+/** Readable names for a job's photos: "2026-12-28 Diary 1.jpg", "Defect 3 - Kitchen.jpg". Returns [{ photoId, name }]. */
+export function jobPhotoNames(doc, jobId) {
+  const out = [];
+  const used = new Set();
+  const add = (photoId, stem) => {
+    let name = `${stem}.jpg`;
+    for (let n = 2; used.has(name); n++) name = `${stem} (${n}).jpg`;
+    used.add(name);
+    out.push({ photoId, name });
+  };
+  const perDay = {};
+  [...doc.diary].filter((e) => e.jobId === jobId).sort((a, b) => String(a.date).localeCompare(String(b.date)))
+    .forEach((e) => (e.photos || []).forEach((id) => {
+      perDay[e.date] = (perDay[e.date] || 0) + 1;
+      add(id, `${driveSafe(e.date) || "Undated"} Diary ${perDay[e.date]}`);
+    }));
+  [...doc.defects].filter((d) => d.jobId === jobId).sort((a, b) => (a.no || 0) - (b.no || 0))
+    .forEach((d) => (d.photos || []).forEach((id) => add(id, ["Defect " + (d.no ?? ""), driveSafe(d.room, 40)].filter(Boolean).join(" - ").trim())));
+  return out;
+}
+
+// Small string hash (FNV-1a) so we remember what was last copied without storing whole copies.
+function hash(s) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
+  return h.toString(36);
+}
+
+/** One fingerprint per Drive copy: each job id, plus "ute" and "money" when they have rows. */
+export function mirrorFingerprints(doc) {
+  const name = doc.profile?.name || "";
+  const out = {};
+  for (const job of doc.jobs) {
+    out[job.id] = hash(JSON.stringify([job, name, doc.diary.filter((e) => e.jobId === job.id),
+      doc.defects.filter((d) => d.jobId === job.id)]));
+  }
+  if (doc.trips.length) out.ute = hash(JSON.stringify([doc.ute, doc.trips]));
+  if (doc.receipts.length) out.money = hash(JSON.stringify([name, doc.receipts]));
+  return out;
+}
+
+/** Which copies changed since they were last written to Drive. synced = { key: fingerprint }. */
+export const changedMirrors = (doc, synced = {}) =>
+  Object.entries(mirrorFingerprints(doc)).filter(([k, h]) => synced[k] !== h).map(([k]) => k);
