@@ -1,11 +1,11 @@
 // Offline: keep the app's own files on the phone. Bump VERSION whenever any file below changes.
-const VERSION = "td-v5";
+const VERSION = "td-v6";
 const FILES = ["./", "index.html", "privacy.html", "styles.css", "app.js", "logic.js", "excel.js", "config.js",
   "storage/index.js", "storage/local.js", "storage/cloud.js", "storage/google.js", "storage/microsoft.js",
   "vendor/xlsx.full.min.js", "vendor/msal-browser.min.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
