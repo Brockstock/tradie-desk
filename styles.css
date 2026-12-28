@@ -202,3 +202,10 @@ details.finished small { color: var(--navy-soft); font-weight: 400; }
 .calc-table th:first-child, .calc-table td:first-child { text-align: left; }
 .calc-table th { background: var(--navy); color: #fff; font-size: 15px; }
 .calc-wait { padding: 14px 16px; border: 2px dashed var(--line); border-radius: 14px; text-align: center; }
+.job-row { display: flex; gap: 10px; align-items: stretch; margin-bottom: 14px; }
+.job-row .job-chip { margin-bottom: 0; flex: 1; min-width: 0; }
+.job-act {
+  flex: 0 0 84px; min-height: var(--tap); border-radius: 14px; border: 2px solid var(--navy-soft);
+  background: var(--card); color: var(--navy); font: inherit; font-weight: 700; line-height: 1.25; cursor: pointer;
+}
+.job-act.finish { border-color: var(--teal); background: var(--teal-pale); color: var(--teal); }

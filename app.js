@@ -114,7 +114,12 @@ function homeScreen() {
   const lastDiary = last(forJob("diary"));
   const attn = store.needsReconnect?.();
   return `${bar("Tradie Desk", { sub: doc.profile.name || doc.profile.email || "", right: `<button class="icon-btn" data-action="nav" data-to="#/menu" aria-label="Menu">☰</button>` })}
-    <a class="job-chip" href="#/jobs"><span><small>Job${L.isFinished(job) ? ` · <span class="tag">Finished</span>` : ""}</small><br>${job ? esc(job.name) : doc.jobs.length ? "Pick or add a job" : "Add your first job"}</span><span aria-hidden="true">▾</span></a>
+    <div class="job-row">
+      <a class="job-chip" href="#/jobs"><span><small>Job${L.isFinished(job) ? ` · <span class="tag">Finished</span>` : ""}</small><br>${job ? esc(job.name) : doc.jobs.length ? "Pick or add a job" : "Add your first job"}</span><span aria-hidden="true">▾</span></a>
+      ${!job ? "" : L.isFinished(job)
+        ? `<button class="job-act" data-action="reopen-job" data-id="${esc(job.id)}">↺<br>Reopen</button>`
+        : `<button class="job-act finish" data-action="finish-job" data-id="${esc(job.id)}">✓<br>Finish</button>`}
+    </div>
     <nav class="tiles">
       <a class="tile" href="#/list/diary"><span class="emoji">📓</span><b>Diary</b><span>${lastDiary ? `Last: ${L.showDate(lastDiary.date)}` : "No entries yet"}</span></a>
       <a class="tile" href="#/list/defects"><span class="emoji">🔧</span><b>Defects</b><span>${open.length} open${late.length ? ` · <span class="flag">${late.length} late</span>` : ""}</span></a>
