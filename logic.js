@@ -49,6 +49,23 @@ export function toYmd(v) {
 }
 
 export const showDate = (ymd) => (isYmd(ymd) ? ymd.split("-").reverse().join("/") : "");
+const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** Date as people say it, for the screens only: "24 Dec", "Thu 24 Dec", "8 Jan 2027". The year shows when it isn't this year, or when asked. */
+export function niceDate(ymd, { weekday = false, year = "auto" } = {}, now = today()) {
+  if (!isYmd(ymd)) return "";
+  const [y, m, d] = ymd.split("-").map(Number);
+  if (!MONTH_NAMES[m - 1]) return "";
+  const day = weekday ? `${DAY_NAMES[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]} ` : "";
+  const withYear = year === true || (year === "auto" && y !== Number(now.slice(0, 4)));
+  return `${day}${d} ${MONTH_NAMES[m - 1]}${withYear ? ` ${y}` : ""}`;
+}
+/** Splits a calc's answer into the key figure (the start of the first line, shown big) and the rest (shown as rows). */
+export function resultParts(lines = []) {
+  const [head = "", ...more] = lines;
+  const [key, ...tail] = String(head).split(/ · | — /);
+  return { key, rest: [...tail, ...more] };
+}
 const daysBetween = (a, b) => (ymdToSerial(b) - ymdToSerial(a));
 
 // ---------------------------------------------------------------- rules

@@ -296,7 +296,7 @@ export function bricks(inputs) {
 const f = (key, label, unit, def, required = true) => ({ key, label, unit, default: def, required });
 const wasteField = f("wastePct", "Waste", "%", CONCRETE_WASTE_PCT, false);
 const n = (x) => Number(x).toLocaleString("en-AU", { maximumFractionDigits: 3 });
-const plural = (count, one, many = `${one}s`) => `${n(count)} ${count === 1 ? one : many}`;
+export const plural = (count, one, many = `${one}s`) => `${n(count)} ${count === 1 ? one : many}`;
 
 const concrete = {
   notes: `~110 × 20 kg bags per m³ (Cement Australia). Ready-mix is ordered in 0.2 m³ steps. Waste ${CONCRETE_WASTE_PCT}% unless you change it.`,
