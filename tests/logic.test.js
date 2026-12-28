@@ -96,3 +96,26 @@ test("import reads pack rows under the header and skips duplicates", () => {
   const trips = L.rowsToTrips([[], [], [], L.COLUMNS.trips, [46328, 100, 160, "Supplier", { f: "x" }, "Pick up"]]);
   assert.deepEqual(trips[0], { date: "2026-11-02", odoStart: 100, odoEnd: 160, where: "Supplier", why: "Pick up" });
 });
+
+test("finish job: open/finished split, old jobs without finishedAt stay open", () => {
+  const jobs = [{ id: "a", name: "Smith reno" }, { id: "b", name: "Acre deck", finishedAt: "2026-12-01" },
+    { id: "c", name: "Bray bathroom", finishedAt: "2026-12-20" }];
+  assert.deepEqual(L.openJobs(jobs).map((j) => j.id), ["a"]);
+  assert.deepEqual(L.finishedJobs(jobs).map((j) => j.id), ["c", "b"]); // newest finished first
+  assert.equal(L.isFinished(jobs[0]), false);
+});
+
+test("finish and reopen return new lists and keep everything else", () => {
+  const jobs = [{ id: "a", name: "Smith reno", client: "Smith" }];
+  const done = L.setFinished(jobs, "a", true, "2026-12-28");
+  assert.deepEqual(done[0], { id: "a", name: "Smith reno", client: "Smith", finishedAt: "2026-12-28" });
+  assert.equal(jobs[0].finishedAt, undefined); // original untouched
+  assert.deepEqual(L.setFinished(done, "a", false)[0], jobs[0]);
+});
+
+test("next job after finishing: first other open job by name, or null", () => {
+  const jobs = [{ id: "a", name: "Zed st" }, { id: "b", name: "Acre deck" }, { id: "c", name: "Bray", finishedAt: "2026-12-01" }];
+  assert.equal(L.nextOpenJobId(jobs, "a"), "b");
+  assert.equal(L.nextOpenJobId(jobs, "b"), "a");
+  assert.equal(L.nextOpenJobId([{ id: "a", name: "Only" }], "a"), null);
+});

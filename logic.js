@@ -261,3 +261,23 @@ export function mergeNew(existing, incoming, kind) {
   const seen = new Set(existing.map(dedupeKey[kind]));
   return incoming.filter((r) => !seen.has(dedupeKey[kind](r)));
 }
+
+// ---------------------------------------------------------------- finished jobs (no finishedAt = open, so old data stays open)
+export const isFinished = (job) => Boolean(job?.finishedAt);
+export const openJobs = (jobs) => jobs.filter((j) => !isFinished(j));
+export const finishedJobs = (jobs) => jobs.filter(isFinished).sort((a, b) => b.finishedAt.localeCompare(a.finishedAt));
+
+/** Returns a new jobs list with that job marked finished (finishedAt = YYYY-MM-DD) or reopened (finishedAt removed). */
+export function setFinished(jobs, id, finished, now = today()) {
+  return jobs.map((j) => {
+    if (j.id !== id) return j;
+    const { finishedAt, ...rest } = j;
+    return finished ? { ...rest, finishedAt: now } : rest;
+  });
+}
+
+/** After finishing a job: the job to switch to (first open job by name) or null when none are left. */
+export function nextOpenJobId(jobs, finishedId) {
+  const open = openJobs(jobs).filter((j) => j.id !== finishedId).sort((a, b) => a.name.localeCompare(b.name));
+  return open[0]?.id ?? null;
+}

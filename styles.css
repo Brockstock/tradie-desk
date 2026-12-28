@@ -178,3 +178,6 @@ details.more summary { min-height: var(--tap); display: flex; align-items: cente
   max-width: 90vw; padding: 12px 20px; border-radius: 12px; background: var(--navy); color: #fff; font-weight: 600;
   box-shadow: 0 4px 14px rgba(0, 0, 0, .25);
 }
+.btn.finish { background: var(--teal-pale); border-color: var(--teal); color: var(--teal); font-weight: 700; }
+details.finished { margin-top: 18px; }
+details.finished small { color: var(--navy-soft); font-weight: 400; }

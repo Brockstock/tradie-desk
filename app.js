@@ -92,7 +92,7 @@ function homeScreen() {
   const lastDiary = last(forJob("diary"));
   const attn = store.needsReconnect?.();
   return `${bar("Tradie Desk", { sub: doc.profile.name || doc.profile.email || "", right: `<button class="icon-btn" data-action="nav" data-to="#/menu" aria-label="Menu">☰</button>` })}
-    <a class="job-chip" href="#/jobs"><span><small>Job</small><br>${job ? esc(job.name) : "Add your first job"}</span><span aria-hidden="true">▾</span></a>
+    <a class="job-chip" href="#/jobs"><span><small>Job${L.isFinished(job) ? ` · <span class="tag">Finished</span>` : ""}</small><br>${job ? esc(job.name) : doc.jobs.length ? "Pick or add a job" : "Add your first job"}</span><span aria-hidden="true">▾</span></a>
     <nav class="tiles">
       <a class="tile" href="#/list/diary"><span class="emoji">📓</span><b>Diary</b><span>${lastDiary ? `Last: ${L.showDate(lastDiary.date)}` : "No entries yet"}</span></a>
       <a class="tile" href="#/list/defects"><span class="emoji">🔧</span><b>Defects</b><span>${open.length} open${late.length ? ` · <span class="flag">${late.length} late</span>` : ""}</span></a>
@@ -162,6 +162,37 @@ function summary(kind) {
   return "";
 }
 
+function jobsScreen() {
+  const cur = currentJob();
+  const open = [...L.openJobs(doc.jobs)].sort((a, b) => a.name.localeCompare(b.name));
+  const done = L.finishedJobs(doc.jobs);
+  return `${bar("Jobs", { back: "#/" })}
+    ${open.length ? `<ul class="list">${open.map((r) => listItem("jobs", r)).join("")}</ul>`
+      : `<p class="empty">No open jobs.<br>Tap + to add a job.</p>`}
+    ${cur && !L.isFinished(cur) ? `<button class="btn finish" data-action="finish-job" data-id="${esc(cur.id)}">✓ Finish job: ${esc(cur.name)}</button>` : ""}
+    ${done.length ? `<details class="more finished"><summary>Finished jobs (${done.length})</summary><ul class="list">${done.map((j) =>
+      `<li class="item"><button class="main btn quiet" style="margin:0;justify-content:flex-start;border:0;text-align:left" data-action="pick-job" data-id="${esc(j.id)}">
+        <span>${j.id === doc.currentJobId ? "✓ " : ""}${esc(j.name)}<br><small>Finished ${L.showDate(j.finishedAt)}</small></span></button>
+        <button class="btn quiet" style="width:auto;margin:0" data-action="reopen-job" data-id="${esc(j.id)}">Reopen job</button></li>`).join("")}</ul></details>` : ""}
+    <button class="fab" data-action="new" data-kind="jobs" aria-label="Add Job">+</button>`;
+}
+
+async function finishJob(id) {
+  const job = doc.jobs.find((j) => j.id === id);
+  if (!job || !confirm(`Finish ${job.name}? It moves to Finished jobs. You can reopen it any time.`)) return;
+  const nextId = doc.currentJobId === id ? L.nextOpenJobId(doc.jobs, id) : doc.currentJobId;
+  if (!(await commit({ ...doc, jobs: L.setFinished(doc.jobs, id, true), currentJobId: nextId }, "Job finished"))) return;
+  if (!nextId && confirm("No open jobs left. Make a new job now?")) return go("#/edit/jobs/new");
+  render();
+}
+
+async function reopenJob(id) {
+  const job = doc.jobs.find((j) => j.id === id);
+  if (!job) return;
+  const next = { ...doc, jobs: L.setFinished(doc.jobs, id, false), currentJobId: doc.currentJobId || id };
+  if (await commit(next, `${job.name} reopened`)) render();
+}
+
 function listScreen(kind) {
   const area = AREAS[kind];
   const job = currentJob();
@@ -174,12 +205,14 @@ function listScreen(kind) {
   } else {
     rows = [...rows].sort((a, b) => b.date.localeCompare(a.date));
   }
-  const hint = kind === "defects" && rows.length ? `<p class="hint">Tap the status to move it along: Open → Fixed → Signed off.</p>` : "";
+  const closed = area.perJob && L.isFinished(job);
+  const hint = closed ? `<p class="hint">This job is finished. To add more, reopen it in Jobs.</p>`
+    : kind === "defects" && rows.length ? `<p class="hint">Tap the status to move it along: Open → Fixed → Signed off.</p>` : "";
   return `${bar(area.title, { back: "#/", sub: area.perJob ? job?.name : "" })}
     ${summary(kind)}${hint}
     ${rows.length ? `<ul class="list">${rows.map((r) => listItem(kind, r)).join("")}</ul>`
-      : `<p class="empty">Nothing here yet.<br>Tap + to add ${kind === "jobs" ? "a job" : `a ${area.one.toLowerCase()}`}.</p>`}
-    <button class="fab" data-action="new" data-kind="${kind}" aria-label="Add ${esc(area.one)}">+</button>`;
+      : `<p class="empty">Nothing here yet.${closed ? "" : `<br>Tap + to add ${kind === "jobs" ? "a job" : `a ${area.one.toLowerCase()}`}.`}</p>`}
+    ${closed ? "" : `<button class="fab" data-action="new" data-kind="${kind}" aria-label="Add ${esc(area.one)}">+</button>`}`;
 }
 
 // ---------------------------------------------------------------- forms
@@ -476,7 +509,7 @@ function render(errs) {
   if (!page) app.innerHTML = homeScreen();
   else if (page === "add") app.innerHTML = addScreen();
   else if (page === "menu") app.innerHTML = menuScreen();
-  else if (page === "jobs") app.innerHTML = listScreen("jobs");
+  else if (page === "jobs") app.innerHTML = jobsScreen();
   else if (page === "list" && AREAS[kind]) {
     if (AREAS[kind].perJob && !currentJob()) { toast("Pick or add a job first"); return location.replace("#/jobs"); }
     app.innerHTML = listScreen(kind);
@@ -510,6 +543,7 @@ app.addEventListener("click", async (e) => {
   if (action === "new") {
     const kind = el.dataset.kind;
     if (AREAS[kind].perJob && !currentJob()) { toast("Add a job first"); return go("#/edit/jobs/new"); }
+    if (AREAS[kind].perJob && L.isFinished(currentJob())) return toast("This job is finished. Reopen it in Jobs first.");
     return go(`#/edit/${kind}/new`);
   }
   if (action === "pick-job") {
@@ -525,6 +559,8 @@ app.addEventListener("click", async (e) => {
     draft = { ...draft, rec: { ...readForm(), photos: draft.rec.photos.filter((p) => p !== el.dataset.id) }, dirty: true };
     return render();
   }
+  if (action === "finish-job") return finishJob(el.dataset.id);
+  if (action === "reopen-job") return reopenJob(el.dataset.id);
   if (action === "delete") return deleteRecord();
   if (action === "export") return download(buildExports(doc)[Number(el.dataset.i)]);
   if (action === "signout") return signOut();
