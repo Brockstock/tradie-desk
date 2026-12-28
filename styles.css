@@ -175,6 +175,10 @@ input.code-input::placeholder { color: #87939B; font-weight: 500; }
 .hero p { color: var(--on-navy); font-size: 15.5px; }
 .job-card { position: relative; margin-top: -56px; padding: var(--s4); box-shadow: 0 2px 4px rgba(38, 56, 74, .06), 0 12px 28px rgba(38, 56, 74, .12); }
 .job-card .empty { padding: var(--s3) 0 var(--s1); }
+.job-cover { display: block; margin: calc(-1 * var(--s4)) calc(-1 * var(--s4)) var(--s3); height: 150px; border-radius: var(--r-lg) var(--r-lg) 0 0; overflow: hidden; background: var(--line-soft); }
+.job-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.jcard-name { display: flex; gap: var(--s3); align-items: center; }
+.jcard-name > span:last-child { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .job-head { display: flex; gap: var(--s3); align-items: center; color: var(--navy); text-decoration: none; border-radius: var(--r-sm); }
 .job-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .eyebrow { display: flex; align-items: center; gap: var(--s2); font-size: 12.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--grey); }
@@ -313,7 +317,7 @@ ul.group > li + li { border-top: 1px solid var(--line-soft); }
 }
 .jcard-top { display: flex; align-items: center; gap: var(--s2); min-height: 24px; padding-right: 44px; }
 .when { flex: 1; min-width: 0; font-size: 13.5px; color: var(--grey); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.jcard-main > b { font-size: 19px; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.jcard-main b { font-size: 19px; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: anywhere; }
 .jcard-counts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s4); margin-top: 2px; font-size: 14.5px; color: var(--navy-soft); }
 .jcard-counts > span { display: inline-flex; align-items: center; gap: 5px; }
 .jcard-counts .ic { color: var(--grey); }

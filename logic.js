@@ -324,6 +324,7 @@ export function jobPhotoNames(doc, jobId) {
     used.add(name);
     out.push({ photoId, name });
   };
+  (doc.jobs?.find((j) => j.id === jobId)?.photos || []).forEach((id) => add(id, "Job photo"));
   const perDay = {};
   [...doc.diary].filter((e) => e.jobId === jobId).sort((a, b) => String(a.date).localeCompare(String(b.date)))
     .forEach((e) => (e.photos || []).forEach((id) => {

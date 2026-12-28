@@ -165,3 +165,8 @@ test("Drive copy: ute and money files go in the Tradie Desk folder", async () =>
   await setup(drive).sync(doc, {}, build);
   assert.deepEqual(drive.children(drive.root), ["Money Out.xlsx", "Photos", "Ute Logbook.xlsx"]);
 });
+
+test("the job's own house photo goes in its Drive folder as Job photo", () => {
+  const doc = { ...doc0(), jobs: [{ id: "j2", name: "Deck", photos: ["h1"] }] };
+  assert.deepEqual(L.jobPhotoNames(doc, "j2"), [{ photoId: "h1", name: "Job photo.jpg" }]);
+});

@@ -143,12 +143,14 @@ function jobCard(job) {
   }
   const s = L.jobStats(doc, job.id);
   const done = L.isFinished(job);
+  const cover = job.photos?.[0]; // the house photo taken when the job was set up
   return `<section class="card job-card">
+    ${cover ? `<a class="job-cover" href="#/jobs" tabindex="-1" aria-hidden="true"><img data-photo="${esc(cover)}" alt=""></a>` : ""}
     <a class="job-head" href="#/jobs" aria-label="Current job: ${esc(job.name)}. Change job">
       <span class="job-txt"><span class="eyebrow">Current job <span class="chip ${done ? "grey" : "teal"}">${done ? `Finished ${L.niceDate(job.finishedAt)}` : "Open"}</span></span>
         <b>${esc(job.name)}</b>
         ${job.address ? `<span class="addr">${icon("pin", 15)}<span>${esc(job.address)}</span></span>` : ""}</span>
-      ${s.lastPhoto ? `<span class="thumb big"><img data-photo="${esc(s.lastPhoto)}" alt="Latest diary photo"></span>` : ""}
+      ${!cover && s.lastPhoto ? `<span class="thumb big"><img data-photo="${esc(s.lastPhoto)}" alt="Latest diary photo"></span>` : ""}
     </a>
     <div class="stats">
       <a href="#/list/diary" class="${s.diaryDays ? "" : "zero"}"><b>${s.diaryDays}</b><span>Diary ${s.diaryDays === 1 ? "day" : "days"}</span></a>
@@ -254,8 +256,8 @@ function jobCardRow(j) {
     <button class="jcard-main" data-action="pick-job" data-id="${esc(j.id)}" aria-label="${cur ? "Current job: " : "Switch to "}${esc(j.name)}">
       <span class="jcard-top"><span class="chip ${done ? "grey" : cur ? "gold" : "teal"}">${done ? "Finished" : cur ? "Current" : "Open"}</span>
         ${s.late ? lateTag(`${s.late} late`) : ""}${when ? `<span class="when">${when}</span>` : ""}</span>
-      <b>${esc(j.name)}</b>
-      ${j.address ? `<span class="addr">${icon("pin", 15)}<span>${esc(j.address)}</span></span>` : ""}
+      <span class="jcard-name">${j.photos?.length ? `<span class="thumb"><img data-photo="${esc(j.photos[0])}" alt=""></span>` : ""}<span><b>${esc(j.name)}</b>
+      ${j.address ? `<span class="addr">${icon("pin", 15)}<span>${esc(j.address)}</span></span>` : ""}</span></span>
       <span class="jcard-counts"><span>${icon("diary", 15)}${plural(s.diaryDays, "diary day")}</span><span>${icon("defects", 15)}${plural(s.open, "open defect")}</span></span>
       ${prog === null ? "" : `<span class="prog"><span class="prog-bar"><span style="width:${Math.round(prog * 100)}%"></span></span>
         <span class="prog-lbl"><span>${s.signedOff} of ${plural(s.total, "defect")} signed off</span><span>${Math.round(prog * 100)}%</span></span></span>`}
@@ -391,6 +393,7 @@ function fields(kind) {
       { k: "name", label: "Job name", type: "text" },
       { k: "client", label: "Client", type: "text" },
       { k: "address", label: "Site address", type: "text" },
+      { k: "photos", label: "Photo of the house (optional)", type: "photos" },
       { more: true, k: "startDate", label: "Start date", type: "date" },
     ],
     ute: [
@@ -413,7 +416,7 @@ function defaults(kind) {
   }
   if (kind === "trips") return { date: today, odoStart: last(doc.trips, "odoEnd")?.odoEnd ?? null, odoEnd: null };
   if (kind === "receipts") return { date: today, category: last(doc.receipts)?.category || "Materials", hasGst: true, photos: [] };
-  if (kind === "jobs") return { startDate: today };
+  if (kind === "jobs") return { startDate: today, photos: [] };
   return {};
 }
 
