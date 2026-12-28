@@ -290,6 +290,116 @@ export function bricks(inputs) {
   };
 }
 
+// ---------------------------------------------------------------- 8. wall framing
+export const PLATE_MM = 45; // seasoned framing timber is 35 or 45 thick; 45 is the common plate
+export function wallFraming(inputs) {
+  const { v, error } = read(inputs, [["lengthM", "wall length"], ["heightMm", "wall height", { default: 2400 }],
+    ["spacingMm", "stud spacing", { default: 450 }], ["topPlates", "number of top plates", { default: 2 }],
+    ["nogginRows", "rows of noggins", { default: 1, zeroOk: true }], ["plateMm", "plate thickness", { default: PLATE_MM }]]);
+  if (error) return fail(error);
+  const studLen = v.heightMm - (v.topPlates + 1) * v.plateMm;
+  if (studLen <= 0) return fail("The wall height is less than the plates — check the sizes.");
+  const studs = Math.ceil((v.lengthM * 1000) / v.spacingMm - 1e-9) + 1; // +1 for the end stud
+  const [studLm, plateLm, nogginLm] = [(studs * studLen) / 1000, (v.topPlates + 1) * v.lengthM, v.nogginRows * v.lengthM];
+  return {
+    ok: true, studs, studLengthMm: Math.round(studLen), studLm: round(studLm, 1), plateLm: round(plateLm, 1), nogginLm: round(nogginLm, 1),
+    totalLm: round(studLm + plateLm + nogginLm, 1),
+    warnings: v.spacingMm > 600 ? ["Studs more than 600 mm apart — check AS 1684 for your wall."] : [],
+  };
+}
+
+// ---------------------------------------------------------------- 9. even spacing (joists, studs, battens)
+export function spacing(inputs) {
+  const { v, error } = read(inputs, [["lengthMm", "length to fill"], ["maxCentresMm", "biggest spacing allowed", { default: 450 }],
+    ["memberMm", "timber thickness", { default: 45 }]]);
+  if (error) return fail(error);
+  if (v.lengthMm <= v.memberMm) return fail("The length needs to be longer than one piece of timber.");
+  const bays = Math.max(1, Math.ceil((v.lengthMm - v.memberMm) / v.maxCentresMm - 1e-9));
+  const centres = (v.lengthMm - v.memberMm) / bays;
+  return { ok: true, count: bays + 1, bays, centresMm: round(centres, 1), clearGapMm: round(centres - v.memberMm, 1),
+    marksMm: Array.from({ length: bays + 1 }, (_, i) => round(i * centres, 1)), warnings: [] };
+}
+
+// ---------------------------------------------------------------- 10. check square
+export function checkSquare(inputs) {
+  const { v, error } = read(inputs, [["lengthMm", "length"], ["widthMm", "width"]]);
+  if (error) return fail(error);
+  const unit = Math.floor(Math.min(v.lengthMm / 4, v.widthMm / 3) / 100) * 100; // biggest tidy 3-4-5 that fits
+  return { ok: true, diagonalMm: round(Math.hypot(v.lengthMm, v.widthMm), 1),
+    threeFourFive: unit >= 100 ? [3 * unit, 4 * unit, 5 * unit] : null, warnings: [] };
+}
+
+// ---------------------------------------------------------------- 11. tiles
+export function tiles(inputs) {
+  const { v, error } = read(inputs, [["lengthM", "length"], ["widthM", "width"], ["tileLMm", "tile length", { default: 600 }],
+    ["tileWMm", "tile width", { default: 600 }], ["gapMm", "grout gap", { default: 3, zeroOk: true }],
+    ["wastePct", "waste %", { default: 10, zeroOk: true }], ["tilesPerBox", "tiles per box", { optional: true }]]);
+  if (error) return fail(error);
+  const area = v.lengthM * v.widthM;
+  const count = Math.ceil(area / (((v.tileLMm + v.gapMm) * (v.tileWMm + v.gapMm)) / 1e6) - 1e-9);
+  const withWaste = Math.ceil(count * (1 + v.wastePct / 100) - 1e-9);
+  return { ok: true, areaM2: round(area, 2), tiles: count, tilesWithWaste: withWaste,
+    boxes: v.tilesPerBox !== undefined ? Math.ceil(withWaste / v.tilesPerBox - 1e-9) : null,
+    warnings: v.wastePct < 10 ? ["Under 10% waste is tight — allow 15% for diagonal or herringbone layouts."] : [] };
+}
+
+// ---------------------------------------------------------------- 12. paling fence
+export const POST_HOLE = { diameterMm: 300, depthMm: 600 };
+export function fencing(inputs) {
+  const { v, error } = read(inputs, [["lengthM", "fence length"], ["heightMm", "fence height", { default: 1800 }],
+    ["postSpacingMm", "post spacing", { default: 2400 }], ["rails", "number of rails", { default: 3 }],
+    ["palingWidthMm", "paling width", { default: 100 }], ["palingGapMm", "gap between palings", { default: 0, zeroOk: true }],
+    ["holeDiameterMm", "post hole diameter", { default: POST_HOLE.diameterMm }], ["holeDepthMm", "post hole depth", { default: POST_HOLE.depthMm }]]);
+  if (error) return fail(error);
+  const bays = Math.ceil((v.lengthM * 1000) / v.postSpacingMm - 1e-9);
+  const posts = bays + 1;
+  const holeM3 = posts * Math.PI * (v.holeDiameterMm / 2000) ** 2 * (v.holeDepthMm / 1000);
+  return { ok: true, posts, bays, bayMm: Math.round((v.lengthM * 1000) / bays), postLengthMm: Math.round(v.heightMm + v.holeDepthMm),
+    railLm: round(v.rails * v.lengthM, 1), palings: Math.ceil((v.lengthM * 1000) / (v.palingWidthMm + v.palingGapMm) - 1e-9),
+    concreteM3: round(holeM3, 3), premixBags: Math.ceil(holeM3 / PREMIX_BAG_M3 - 1e-9), // the post takes up some room, so this errs on the high side
+    warnings: v.heightMm > 2000 ? ["Fences over 2 m usually need council approval — check before you build."] : [] };
+}
+
+// ---------------------------------------------------------------- 13. soil, sand and gravel
+// Loose bulk densities in tonnes per m³. Rough landscape-yard figures; they move with moisture, so the supplier's number wins.
+export const BULK = { topsoil: ["Topsoil", 1.3], sand: ["Sand", 1.5], gravel: ["Gravel", 1.6], roadbase: ["Road base", 1.9], mulch: ["Mulch", 0.4] };
+export function bulkFill(inputs) {
+  const material = BULK[inputs.material || "topsoil"];
+  if (!material) return fail("Please pick a material.");
+  const { v, error } = read(inputs, [["lengthM", "length"], ["widthM", "width"], ["depthMm", "depth"], ["extraPct", "extra %", { default: 10, zeroOk: true }]]);
+  if (error) return fail(error);
+  const m3 = v.lengthM * v.widthM * (v.depthMm / 1000);
+  const withExtra = m3 * (1 + v.extraPct / 100);
+  return { ok: true, m3: round(m3, 2), m3WithExtra: round(withExtra, 2), tonnes: round(withExtra * material[1], 1), warnings: [] };
+}
+
+// ---------------------------------------------------------------- 14. fall
+/** Fall over a run. Give the fall in mm, or a "1 in X" grade. A typed fall wins. */
+export function fall(inputs) {
+  const { v, error } = read(inputs, [["runM", "run (length)"], ["fallMm", "fall", { optional: true }], ["oneIn", "grade (1 in ...)", { optional: true }]]);
+  if (error) return fail(error);
+  if (v.fallMm === undefined && v.oneIn === undefined) return fail("Please enter the fall or the grade.");
+  const drop = v.fallMm !== undefined ? v.fallMm : (v.runM * 1000) / v.oneIn;
+  const slope = drop / (v.runM * 1000);
+  return { ok: true, fallMm: round(drop, 1), oneIn: round(1 / slope, 1), percent: round(slope * 100, 2), angleDeg: round(deg(Math.atan(slope)), 2), warnings: [] };
+}
+
+// ---------------------------------------------------------------- 15. sleeper retaining wall
+export const RETAINING_ENGINEER_MM = 1000; // most councils (Qld included) want engineering and approval above 1 m
+export function retainingWall(inputs) {
+  const { v, error } = read(inputs, [["lengthM", "wall length"], ["heightMm", "wall height"],
+    ["sleeperLengthMm", "sleeper length", { default: 2400 }], ["sleeperHeightMm", "sleeper height", { default: 200 }],
+    ["holeDiameterMm", "post hole diameter", { default: 450 }]]);
+  if (error) return fail(error);
+  const bays = Math.ceil((v.lengthM * 1000) / v.sleeperLengthMm - 1e-9);
+  const rows = Math.ceil(v.heightMm / v.sleeperHeightMm - 1e-9);
+  const posts = bays + 1;
+  const holeM3 = posts * Math.PI * (v.holeDiameterMm / 2000) ** 2 * (v.heightMm / 1000); // hole as deep as the wall is high
+  return { ok: true, bays, rows, posts, sleepers: bays * rows, postLengthMm: Math.round(v.heightMm * 2), embedMm: Math.round(v.heightMm),
+    concreteM3: round(holeM3, 2), premixBags: Math.ceil(holeM3 / PREMIX_BAG_M3 - 1e-9),
+    warnings: v.heightMm > RETAINING_ENGINEER_MM ? ["Walls over 1 m need an engineer's design and usually council approval."] : [] };
+}
+
 // ---------------------------------------------------------------- registry (screens are built from this)
 // Each calc: fields for the form, notes = the assumptions line, lines(r, v) = result text (headline first),
 // table(r) = optional { head, rows } for set-out marks.
@@ -354,15 +464,59 @@ export const CALCS = [
     notes: `${UNITS.brick.name} or ${UNITS.block.name}, ${JOINT} mm joints. Mortar is a rough guide.`,
     lines: (r, v) => [`${n(r.unitsWithWaste)} ${v.unit === "block" ? "blocks" : "bricks"} with waste`,
       `${n(r.areaM2)} m² · ${n(r.perM2)} per m² · ${n(r.units)} before waste`, `Mortar ~${n(r.mortarM3)} m³`] },
+  { id: "wallFraming", fn: wallFraming, name: "Wall framing", description: "Studs, plates and noggins for a straight stud wall.",
+    fields: [f("lengthM", "Wall length", "m"), f("heightMm", "Wall height", "mm", 2400), f("spacingMm", "Stud spacing", "mm", 450),
+      f("topPlates", "Top plates", "", 2, false), f("nogginRows", "Rows of noggins", "", 1, false)],
+    notes: `Straight wall with no openings, ${PLATE_MM} mm plates. Add studs for corners, doors and windows. Stud size and spacing come from AS 1684.`,
+    lines: (r) => [`${plural(r.studs, "stud")} at ${n(r.studLengthMm)} mm`, `Studs ${n(r.studLm)} lm · plates ${n(r.plateLm)} lm · noggins ${n(r.nogginLm)} lm`,
+      `${n(r.totalLm)} lm of timber all up`] },
+  { id: "spacing", fn: spacing, name: "Joist and stud spacing", description: "Even set-out marks for joists, studs or battens.",
+    fields: [f("lengthMm", "Length to fill", "mm"), f("maxCentresMm", "Biggest spacing", "mm", 450), f("memberMm", "Timber thickness", "mm", 45, false)],
+    notes: "One piece sits flush at each end and the rest are spaced evenly. Marks are to the near edge of each piece, measured from the start.",
+    lines: (r) => [`${n(r.count)} pieces at ${n(r.centresMm)} mm centres`, `${plural(r.bays, "bay")} · ${n(r.clearGapMm)} mm clear between`],
+    table: (r) => ({ head: ["Piece", "Edge from start (mm)"], rows: r.marksMm.map((x, i) => [i + 1, n(x)]) }) },
+  { id: "checkSquare", fn: checkSquare, name: "Check square", description: "The diagonal to measure so a set-out is square.",
+    fields: [f("lengthMm", "Length", "mm"), f("widthMm", "Width", "mm")],
+    notes: "Measure both diagonals. When they match this number, the corners are square.",
+    lines: (r) => [`Diagonal ${n(r.diagonalMm)} mm`, ...(r.threeFourFive ? [`3-4-5 check: ${r.threeFourFive.map(n).join(" · ")} mm`] : [])] },
+  { id: "tiles", fn: tiles, name: "Tiles", description: "Tiles and boxes for a floor or wall.",
+    fields: [f("lengthM", "Length", "m"), f("widthM", "Width", "m"), f("tileLMm", "Tile length", "mm", 600), f("tileWMm", "Tile width", "mm", 600),
+      f("gapMm", "Grout gap", "mm", 3, false), f("wastePct", "Waste", "%", 10, false), f("tilesPerBox", "Tiles per box", "", undefined, false)],
+    notes: "Counted by area. Allow 10% waste for a straight lay and 15% for diagonal or herringbone.",
+    lines: (r) => [`${plural(r.tilesWithWaste, "tile")} with waste${r.boxes ? ` · ${plural(r.boxes, "box", "boxes")}` : ""}`, `${n(r.areaM2)} m² · ${n(r.tiles)} before waste`] },
+  { id: "fencing", fn: fencing, name: "Paling fence", description: "Posts, rails, palings and post-hole concrete.",
+    fields: [f("lengthM", "Fence length", "m"), f("heightMm", "Height", "mm", 1800), f("postSpacingMm", "Post spacing", "mm", 2400),
+      f("rails", "Rails", "", 3, false), f("palingWidthMm", "Paling width", "mm", 100, false), f("palingGapMm", "Paling gap", "mm", 0, false)],
+    notes: `Posts are evened out along the fence. Holes ${POST_HOLE.diameterMm} mm wide and ${POST_HOLE.depthMm} mm deep. Lapped palings need about half as many again.`,
+    lines: (r) => [`${plural(r.posts, "post")} · ${n(r.palings)} palings · ${n(r.railLm)} lm of rail`, `${plural(r.bays, "bay")} of ${n(r.bayMm)} mm · posts ${n(r.postLengthMm)} mm long`,
+      `Post holes ${n(r.concreteM3)} m³ · ${n(r.premixBags)} × 20 kg bags`] },
+  { id: "retainingWall", fn: retainingWall, name: "Sleeper retaining wall", description: "Sleepers, posts and concrete for a sleeper wall.",
+    fields: [f("lengthM", "Wall length", "m"), f("heightMm", "Wall height", "mm"), f("sleeperLengthMm", "Sleeper length", "mm", 2400),
+      f("sleeperHeightMm", "Sleeper height", "mm", 200, false)],
+    notes: "Rule of thumb: posts go as deep in the ground as the wall is high, in 450 mm holes. Walls over 1 m need an engineer.",
+    lines: (r) => [`${plural(r.sleepers, "sleeper")} · ${plural(r.posts, "post")}`, `${plural(r.rows, "row")} high · ${plural(r.bays, "bay")} · posts ${n(r.postLengthMm)} mm long`,
+      `Post holes ${n(r.concreteM3)} m³ · ${n(r.premixBags)} × 20 kg bags`] },
+  { id: "bulkFill", fn: bulkFill, name: "Soil, sand and gravel", description: "Cubic metres and rough tonnes of bulk material.",
+    fields: [{ key: "material", label: "Material", options: Object.entries(BULK).map(([k, [label]]) => [k, label]), default: "topsoil", required: false },
+      f("lengthM", "Length", "m"), f("widthM", "Width", "m"), f("depthMm", "Depth", "mm", 100), f("extraPct", "Extra for settling", "%", 10, false)],
+    notes: "Tonnes are a rough guide (loose material). Your supplier's figure wins.",
+    lines: (r) => [`${n(r.m3WithExtra)} m³ · about ${n(r.tonnes)} t`, `${n(r.m3)} m³ before the extra`] },
+  { id: "fall", fn: fall, name: "Fall and grade", description: "Fall over a run for drains, paths and paving.",
+    fields: [f("runM", "Run (length)", "m"), f("oneIn", "Grade: 1 in", "", 100, false), f("fallMm", "Or fall", "mm", undefined, false)],
+    notes: "Type a fall to work out the grade instead. 100 mm sewer drains are usually 1 in 60 at least (AS/NZS 3500.2). Check with your plumber.",
+    lines: (r) => [`${n(r.fallMm)} mm fall · 1 in ${n(r.oneIn)}`, `${n(r.percent)}% · ${n(r.angleDeg)}°`] },
 ];
 
 export const findCalc = (id) => CALCS.find((c) => c.id === id) || null;
+
+/** The typed inputs with each blank box filled by that field's default (what the drawing shows). */
+export const withDefaults = (calc, inputs) => ({ ...Object.fromEntries(calc.fields.filter((fl) => fl.default !== undefined).map((fl) => [fl.key, fl.default])), ...inputs });
 
 /** Runs a calc and returns { ok, lines, table, warnings } or { ok: false, error }. */
 export function runCalc(calc, inputs) {
   const r = calc.fn(inputs);
   if (!r.ok) return r;
-  return { ok: true, lines: calc.lines(r, inputs), table: calc.table?.(r) || null, warnings: r.warnings };
+  return { ok: true, lines: calc.lines(r, inputs), table: calc.table?.(r) || null, warnings: r.warnings, raw: r };
 }
 
 /** "Length 6 m · Width 4 m": only the inputs that were filled in. */

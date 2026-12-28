@@ -3,7 +3,8 @@ import * as L from "./logic.js";
 import { available, chosenKind, forget, openStorage } from "./storage/index.js";
 import { buildExports, download, importPack } from "./excel.js";
 import { checkCode, isLicensed, withLicence } from "./licence.js";
-import { CALCS, findCalc, inputsText, plural, runCalc, summaryText } from "./calc.js";
+import { CALCS, findCalc, inputsText, plural, runCalc, summaryText, withDefaults } from "./calc.js";
+import { drawCalc } from "./calc-draw.js";
 import { brandMark, icon } from "./icons.js";
 
 const EMPTY = { v: 1, savedAt: 0, profile: { name: "", email: "" }, currentJobId: null,
@@ -567,9 +568,11 @@ async function showPhotos() {
 
 // ---------------------------------------------------------------- calcs (work without a job)
 const CALC_GROUPS = [["Concrete", ["concreteSlab", "concreteFooting", "concretePiers", "concreteSteps"]],
-  ["Carpentry", ["stairs", "decking", "roofPitch", "balusters"]], ["Walls and finishes", ["paint", "bricks"]]];
+  ["Carpentry", ["wallFraming", "spacing", "stairs", "decking", "roofPitch", "balusters", "checkSquare"]],
+  ["Walls and finishes", ["paint", "bricks", "tiles"]], ["Outdoor", ["fencing", "retainingWall", "bulkFill", "fall"]]];
 const CALC_ICONS = { concreteSlab: "layers", concreteFooting: "footing", concretePiers: "cylinder", concreteSteps: "steps", stairs: "stairs",
-  decking: "deck", roofPitch: "pitch", balusters: "fence", paint: "roller", bricks: "brick" };
+  decking: "deck", roofPitch: "pitch", balusters: "fence", paint: "roller", bricks: "brick", wallFraming: "fence", spacing: "deck",
+  checkSquare: "pitch", tiles: "brick", fencing: "fence", retainingWall: "layers", bulkFill: "layers", fall: "pitch" };
 const calcIcon = (id) => CALC_ICONS[id] || "calcs";
 
 function calcsScreen() {
@@ -606,8 +609,10 @@ function calcResults(calc, inputs) {
   const r = runCalc(calc, inputs);
   if (!r.ok) return `<p class="err">${esc(r.error)}</p>`;
   const { key, rest } = L.resultParts(r.lines);
+  const drawing = drawCalc(calc.id, withDefaults(calc, inputs), r.raw);
   return `<div class="calc-result"><small>Answer</small><b>${esc(key)}</b>${rest.length ? `<ul>${rest.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</div>
     ${r.warnings.map((w) => `<p class="err">${esc(w)}</p>`).join("")}
+    ${drawing ? `<figure class="card dg-card">${drawing}</figure>` : ""}
     ${r.table?.rows.length ? `<div class="card table-card"><table class="calc-table"><thead><tr>${r.table.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>
       <tbody>${r.table.rows.map((row) => `<tr>${row.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : ""}`;
 }

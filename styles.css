@@ -118,7 +118,7 @@ button, .btn, summary, label { cursor: pointer; }
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 8;
   display: grid; grid-template-columns: repeat(5, 1fr); align-items: start;
   height: calc(var(--tab-h) + var(--safe-b)); padding: 0 max(var(--s2), calc(50% - 312px)) var(--safe-b);
-  background: rgba(255, 255, 255, .97); border-top: 1px solid var(--line); box-shadow: 0 -2px 14px rgba(38, 56, 74, .07);
+  background: var(--card); border-top: 1px solid var(--line); box-shadow: 0 -2px 14px rgba(38, 56, 74, .07);
 }
 .tab {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
@@ -396,7 +396,7 @@ input:focus, textarea:focus { outline: none; border-color: var(--teal); backgrou
 .savebar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 8;
   padding: var(--s3) max(var(--s4), calc(50% - 304px)) calc(var(--s3) + var(--safe-b));
-  background: rgba(255, 255, 255, .97); border-top: 1px solid var(--line); box-shadow: 0 -2px 14px rgba(38, 56, 74, .07);
+  background: var(--card); border-top: 1px solid var(--line); box-shadow: 0 -2px 14px rgba(38, 56, 74, .07);
 }
 
 /* menu */
@@ -434,10 +434,27 @@ input:focus, textarea:focus { outline: none; border-color: var(--teal); backgrou
 .calc-wait .ic { color: var(--teal); }
 #calc-out .err { margin: 0; }
 .table-card { overflow-x: auto; }
+/* calc drawings: gold = the thing you are building, teal = sizes */
+.dg-card { margin: 0; padding: var(--s3) var(--s2) var(--s1); }
+.dg { display: block; width: 100%; height: auto; max-height: 300px; }
+.dg .m { fill: var(--gold-pale); stroke: var(--navy); stroke-width: 1.5; stroke-linejoin: round; }
+.dg .hole { fill: var(--card); stroke: var(--navy); stroke-width: 1.2; }
+.dg .k2 { fill: var(--gold); stroke: var(--navy); stroke-width: 1.5; }
+.dg line, .dg polyline { fill: none; stroke: var(--navy); stroke-linecap: round; stroke-linejoin: round; }
+.dg .l { stroke-width: 2; }
+.dg .k { stroke-width: 2.5; }
+.dg .k3 { stroke-width: 3.5; }
+.dg .t { stroke: var(--navy-soft); stroke-width: .7; opacity: .7; }
+.dg .dash { stroke: var(--navy-soft); stroke-width: 1.2; stroke-dasharray: 4 3; }
+.dg .g { stroke: var(--grey); stroke-width: 1.5; stroke-dasharray: 1 4; }
+.dg .d { stroke: var(--teal); stroke-width: 1.2; }
+.dg text { font-size: 11.5px; font-weight: 600; fill: var(--navy-soft); font-variant-numeric: tabular-nums; }
+.dg .dt { fill: var(--teal-ink); font-weight: 700; }
+.dg .n { font-size: 12px; fill: var(--navy); }
 .calc-table { width: 100%; border-collapse: collapse; font-size: 16px; font-variant-numeric: tabular-nums; }
-.calc-table th, .calc-table td { padding: 10px var(--s4); text-align: right; }
+.calc-table th, .calc-table td { padding: 10px var(--s3); text-align: right; }
 .calc-table th:first-child, .calc-table td:first-child { text-align: left; }
-.calc-table th { background: var(--tint); color: var(--navy-soft); font-size: 12.5px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; vertical-align: bottom; white-space: nowrap; }
+.calc-table th { background: var(--tint); color: var(--navy-soft); font-size: 12.5px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; vertical-align: bottom; }
 .calc-table td { border-top: 1px solid var(--line-soft); }
 .calc-table td:first-child { font-weight: 600; color: var(--navy-soft); }
 .calc-table tbody tr:nth-child(even) { background: #FBFAF7; }

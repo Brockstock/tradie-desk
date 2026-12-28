@@ -123,7 +123,7 @@ test("registry: every calc has a function and its required fields", () => {
 });
 
 test("registry: every calc runs on its defaults plus required sizes, and gives a headline", () => {
-  const sizes = { lengthM: 6, widthM: 4, count: 4, steps: 3, totalRiseMm: 2700, runMm: 3000, riseMm: 1000, lengthMm: 2400, perimeterM: 16, heightM: 2.4 };
+  const sizes = { lengthM: 6, widthM: 4, count: 4, steps: 3, totalRiseMm: 2700, runMm: 3000, riseMm: 1000, lengthMm: 2400, perimeterM: 16, heightM: 2.4, heightMm: 600, runM: 6, widthMm: 3000 };
   for (const calc of C.CALCS) {
     const inputs = Object.fromEntries(calc.fields.map((fl) => [fl.key, fl.default ?? sizes[fl.key]]).filter(([, v]) => v !== undefined));
     const r = C.runCalc(calc, inputs);
@@ -144,4 +144,48 @@ test("summary and inputs text for saving", () => {
   assert.match(st.lines[0], /^15 risers of 180 mm/);
   assert.equal(st.table.rows.length, 14);
   assert.deepEqual(st.table.head, ["Tread", "Height (mm)", "From 1st riser (mm)"]);
+});
+
+test("wall framing: 3.6 m wall, 2400 high, 450 centres", () => {
+  // 3600 / 450 = 8 bays → 9 studs; stud = 2400 − 3 × 45 = 2265; studs 20.385 lm; plates 3 × 3.6 = 10.8; noggins 3.6
+  const r = C.wallFraming({ lengthM: 3.6 });
+  assert.deepEqual([r.studs, r.studLengthMm, r.studLm, r.plateLm, r.nogginLm, r.totalLm], [9, 2265, 20.4, 10.8, 3.6, 34.8]);
+  assert.match(C.wallFraming({ lengthM: 3, spacingMm: 900 }).warnings.join(), /AS 1684/);
+  assert.equal(C.wallFraming({ lengthM: 3, heightMm: 100 }).ok, false);
+});
+
+test("even spacing: 3645 mm with 45 mm joists at 450 max", () => {
+  // (3645 − 45) / 450 = 8 bays exactly → 9 pieces at 450 centres, 405 clear
+  const r = C.spacing({ lengthMm: 3645 });
+  assert.deepEqual([r.count, r.bays, r.centresMm, r.clearGapMm, r.marksMm.at(-1)], [9, 8, 450, 405, 3600]);
+  // 4000: (4000 − 45) / 450 = 8.79 → 9 bays of 439.4
+  assert.deepEqual([C.spacing({ lengthMm: 4000 }).count, C.spacing({ lengthMm: 4000 }).centresMm], [10, 439.4]);
+  assert.equal(C.spacing({ lengthMm: 40 }).ok, false);
+});
+
+test("check square, tiles, fall", () => {
+  assert.deepEqual([C.checkSquare({ lengthMm: 4000, widthMm: 3000 }).diagonalMm, C.checkSquare({ lengthMm: 4000, widthMm: 3000 }).threeFourFive], [5000, [3000, 4000, 5000]]);
+  assert.equal(C.checkSquare({ lengthMm: 300, widthMm: 200 }).threeFourFive, null);
+  // 3 × 2 = 6 m²; cell 0.603² = 0.363609 → 16.5 → 17 tiles; +10% = 18.7 → 19; 4 a box → 5 boxes
+  const t = C.tiles({ lengthM: 3, widthM: 2, tilesPerBox: 4 });
+  assert.deepEqual([t.areaM2, t.tiles, t.tilesWithWaste, t.boxes], [6, 17, 19, 5]);
+  // 6 m at 1 in 60 = 100 mm; a typed fall wins over the grade
+  assert.deepEqual([C.fall({ runM: 6, oneIn: 60 }).fallMm, C.fall({ runM: 6, oneIn: 60 }).percent], [100, 1.67]);
+  assert.equal(C.fall({ runM: 10, oneIn: 100, fallMm: 50 }).oneIn, 200);
+  assert.equal(C.fall({ runM: 10 }).ok, false);
+});
+
+test("paling fence, sleeper wall, bulk fill", () => {
+  // 12 m / 2.4 = 5 bays → 6 posts; rails 3 × 12 = 36 lm; palings 12000 / 100 = 120; holes 6 × π × 0.15² × 0.6 = 0.254 m³ → 28 bags
+  const f = C.fencing({ lengthM: 12 });
+  assert.deepEqual([f.posts, f.bays, f.bayMm, f.postLengthMm, f.railLm, f.palings, f.concreteM3, f.premixBags], [6, 5, 2400, 2400, 36, 120, 0.254, 28]);
+  assert.match(C.fencing({ lengthM: 5, heightMm: 2100 }).warnings.join(), /council/);
+  // 4.8 m × 600 high: 2 bays × 3 rows = 6 sleepers, 3 posts 1200 long; holes 3 × π × 0.225² × 0.6 = 0.29 m³
+  const w = C.retainingWall({ lengthM: 4.8, heightMm: 600 });
+  assert.deepEqual([w.sleepers, w.posts, w.rows, w.postLengthMm, w.concreteM3, w.warnings], [6, 3, 3, 1200, 0.29, []]);
+  assert.match(C.retainingWall({ lengthM: 4.8, heightMm: 1200 }).warnings.join(), /engineer/);
+  // 5 × 4 × 0.1 = 2 m³; +10% = 2.2; gravel 1.6 t/m³ → 3.5 t
+  const b = C.bulkFill({ lengthM: 5, widthM: 4, depthMm: 100, material: "gravel" });
+  assert.deepEqual([b.m3, b.m3WithExtra, b.tonnes], [2, 2.2, 3.5]);
+  assert.equal(C.bulkFill({ lengthM: 5, widthM: 4, depthMm: 100, material: "lava" }).ok, false);
 });
