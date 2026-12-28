@@ -1,10 +1,12 @@
 // Tradie Desk — the screens. Plain JS, hash routes, one data "doc" saved through storage/index.js.
 import * as L from "./logic.js";
-import { available, chosenKind, forget, openStorage } from "./storage/index.js";
+import { available, chosenKind, forget, openStorage, openDemoStorage } from "./storage/index.js";
 import { buildExports, download, importPack } from "./excel.js";
 import { checkCode, isLicensed, withLicence } from "./licence.js";
 import { CALCS, findCalc, inputsText, plural, runCalc, summaryText, toMm, withDefaults } from "./calc.js";
 import { drawCalc } from "./calc-draw.js";
+import { CONFIG } from "./config.js";
+import { calcLocked, DEMO, demoDoc, drawHouse, HOUSE_PHOTO } from "./demo.js";
 import { brandMark, icon } from "./icons.js";
 
 const EMPTY = { v: 1, savedAt: 0, profile: { name: "", email: "" }, currentJobId: null,
@@ -575,6 +577,8 @@ const CALC_ICONS = { concreteSlab: "layers", concreteFooting: "footing", concret
   checkSquare: "pitch", tiles: "brick", fencing: "fence", retainingWall: "layers", bulkFill: "layers", fall: "pitch" };
 const calcIcon = (id) => CALC_ICONS[id] || "calcs";
 
+const buyButton = () => `<a class="btn primary auto" href="${esc(CONFIG.shopUrl)}" target="_blank" rel="noopener">Get the full app</a>`;
+
 function calcsScreen() {
   const job = currentJob();
   const saved = job ? L.calcsForJob(doc, job.id) : [];
@@ -588,8 +592,8 @@ function calcsScreen() {
       : `<div class="card empty-row">${tile("calcs")}<span class="txt"><span class="t">Nothing saved yet</span><span class="s">Open a calc and tap "Save to job".</span></span>
         <a class="btn quiet sm" href="#/calc/${esc(CALCS[0].id)}">Try one</a></div>`}` : "";
   return `${bar("Calcs", { sub: "Answers update as you type" })}${savedHtml}
-    ${groups.map(([name, list]) => `<h2 class="sec-h">${esc(name)}</h2><ul class="list group card">${list.map((c) => `<li><a class="row" href="#/calc/${c.id}">${tile(calcIcon(c.id))}
-      <span class="txt"><span class="t">${esc(c.name)}</span><span class="s">${esc(c.description)}</span></span>${icon("chevron", 18)}</a></li>`).join("")}</ul>`).join("")}
+    ${groups.map(([name, list]) => `<h2 class="sec-h">${esc(name)}</h2><ul class="list group card">${list.map((c) => `<li><a class="row ${calcLocked(c.id) ? "locked" : ""}" href="#/calc/${c.id}">${tile(calcIcon(c.id))}
+      <span class="txt"><span class="t">${esc(c.name)}</span><span class="s">${calcLocked(c.id) ? "In the full app" : esc(c.description)}</span></span>${icon(calcLocked(c.id) ? "lock" : "chevron", 18)}</a></li>`).join("")}</ul>`).join("")}
     ${tabbar("calcs")}`;
 }
 
@@ -620,6 +624,7 @@ function calcResults(calc, inputs) {
 function calcScreen(id, savedId) {
   const calc = findCalc(id);
   if (!calc) return `${bar("Not found", { back: "#/calcs" })}${emptyState("calcs", "That calc has gone", "Pick another one from the Calcs list.", `<a class="btn primary auto" href="#/calcs">All calcs</a>`)}`;
+  if (calcLocked(id)) return `${bar(calc.name, { back: "#/calcs" })}${emptyState("calcs", "This one is in the full app", `The demo has ${plural(CALCS.filter((c) => !calcLocked(c.id)).length, "calc")} to try. The full app has all ${CALCS.length}, each with a drawing.`, buyButton())}${tabbar("calcs")}`;
   const saved = savedId ? doc.calcs.find((c) => c.id === savedId) : null;
   const inputs = (saved && toMm(saved.inputs)) || Object.fromEntries(calc.fields.filter((fl) => fl.default !== undefined).map((fl) => [fl.key, fl.default]));
   const job = currentJob();
@@ -666,7 +671,7 @@ function menuScreen() {
   const local = store.kind === "local";
   return `${bar("More")}<section class="menu">
     <div class="card acct"><span class="avatar">${icon("user", 24)}</span>
-      <span class="txt"><span class="t">${local ? "Demo mode" : esc(who || "Signed in")}</span><span class="s">${local ? "Saved on this phone only." : `${esc(store.status())}.`}</span></span>
+      <span class="txt"><span class="t">${local ? "Demo mode" : esc(who || "Signed in")}</span><span class="s">${DEMO ? "Sample jobs. Nothing goes to Google Drive." : local ? "Saved on this phone only." : `${esc(store.status())}.`}</span></span>
       ${local ? "" : `<button class="btn quiet sm" data-action="signout">Sign out</button>`}</div>
     <h2 class="sec-h">Export to Excel</h2>
     <ul class="list group card">${exports.map((x, i) => { const [name, sub] = x.label.split(": "); return `<li><button class="row" data-action="export" data-i="${i}">${tile("sheet")}
@@ -827,8 +832,27 @@ app.addEventListener("input", (e) => {
 });
 app.addEventListener("submit", (e) => { e.preventDefault(); saveForm(); });
 
+/** The free demo: sample jobs in their own box on this phone, with a strip across the top pointing at the shop. */
+async function bootDemo() {
+  try {
+    store = openDemoStorage();
+    doc = { ...EMPTY, ...((await store.load()) || demoDoc(L.today())) };
+    if (!doc.savedAt) {
+      await store.putPhoto(HOUSE_PHOTO, await drawHouse());
+      await commit(doc);
+    }
+  } catch (err) {
+    console.error("Demo couldn't start", err);
+    app.innerHTML = `<p class="err">The demo couldn't start in this browser. Try turning off private browsing.</p>`;
+    return;
+  }
+  app.insertAdjacentHTML("beforebegin", `<a class="demo-bar" href="${esc(CONFIG.shopUrl)}" target="_blank" rel="noopener"><span><b>Demo</b> with sample jobs. Nothing is saved to Drive.</span><span class="demo-buy">Get the full app</span></a>`);
+  render();
+}
+
 async function boot() {
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch((e) => console.warn("Offline mode not available", e));
+  if (DEMO) return bootDemo();
   let kind = chosenKind();
   // A phone that used Demo mode before sign-in existed: show the sign-in screen. Its entries stay on the phone and go up with the first sign-in.
   if (kind === "local" && (available().google || available().microsoft)) { forget(); kind = null; }

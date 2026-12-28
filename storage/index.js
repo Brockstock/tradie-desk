@@ -18,6 +18,9 @@ export const available = () => ({
 export const chosenKind = () => localStorage.getItem(CHOICE_KEY);
 export const forget = () => localStorage.removeItem(CHOICE_KEY);
 
+/** The free demo: on this phone only, and it leaves the remembered sign-in choice alone. */
+export const openDemoStorage = () => createLocalBackend();
+
 export function openStorage(kind, onStatus) {
   const backend =
     kind === "google" && CONFIG.googleClientId ? createCloudBackend(createGoogleRemote(CONFIG.googleClientId), onStatus)

@@ -113,6 +113,11 @@ button, .btn, summary, label { cursor: pointer; }
 .btn.brand:active { background: #F2F2F2; }
 .btn:active, .tab-add:active, .add-card:active, .quick a:active .q-ic { transform: scale(.97); }
 
+/* free demo: strip across the top */
+.demo-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: var(--tap); padding: var(--s2) max(var(--s4), calc(50% - 304px)); padding-top: calc(var(--s2) + var(--safe-t)); background: var(--gold); color: var(--navy); font-size: 14px; line-height: 1.25; text-decoration: none; }
+.demo-buy { flex: none; padding: 6px 12px; border-radius: var(--r-pill); background: var(--navy); color: #fff; font-weight: 700; font-size: 13.5px; }
+.row.locked .txt, .row.locked .tile { opacity: .55; }
+
 /* bottom tab bar */
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 8;

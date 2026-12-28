@@ -1,5 +1,6 @@
 // IndexedDB backend: everything stays on this device. Also the offline cache for the cloud backends.
-const DB_NAME = "tradie-desk";
+// the free demo (?demo) keeps its own box, so sample jobs never mix with real ones
+const DB_NAME = new URLSearchParams(globalThis.location?.search || "").has("demo") ? "tradie-desk-demo" : "tradie-desk";
 const DOC_KEY = "doc";
 
 let dbPromise = null;
