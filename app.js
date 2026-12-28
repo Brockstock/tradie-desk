@@ -2,6 +2,7 @@
 import * as L from "./logic.js";
 import { available, chosenKind, forget, openStorage } from "./storage/index.js";
 import { buildExports, download, importPack } from "./excel.js";
+import { checkCode, isLicensed, withLicence } from "./licence.js";
 
 const EMPTY = { v: 1, savedAt: 0, profile: { name: "", email: "" }, currentJobId: null,
   jobs: [], diary: [], defects: [], trips: [], receipts: [], ute: {} };
@@ -81,6 +82,25 @@ function signInScreen(message = "") {
     ${message ? `<p class="err">${esc(message)}</p>` : ""}
     <p class="note"><a href="privacy.html">Privacy</a></p>
   </section>`;
+}
+
+function licenceScreen(message = "") {
+  return `<section class="welcome">
+    <img class="logo" src="icons/icon-192.png" alt="">
+    <h1>One last step</h1>
+    <p>Type the licence code from your Tradie Desk download.<br>You only do this once. It's saved in your account.</p>
+    <input id="licence-code" class="code-input" autocomplete="off" autocapitalize="characters" spellcheck="false"
+      placeholder="TD-XXXX-XXXX-XXXX" aria-label="Licence code">
+    <button class="btn primary" data-action="licence">Unlock Tradie Desk</button>
+    ${message ? `<p class="err">${esc(message)}</p>` : ""}
+    <p class="note">No code yet? <a href="https://f50b1q-kg.myshopify.com/collections/all">Get Tradie Desk</a> · <a href="privacy.html">Privacy</a></p>
+  </section>`;
+}
+
+async function unlock() {
+  const channel = await checkCode(document.getElementById("licence-code")?.value);
+  if (!channel) { app.innerHTML = licenceScreen("That code didn't match. Check it against your download and try again."); return; }
+  if (await commit(withLicence(doc, channel, L.today()))) { toast("Unlocked. Welcome to Tradie Desk."); render(); }
 }
 
 function homeScreen() {
@@ -510,6 +530,8 @@ async function signIn(kind) {
 // ---------------------------------------------------------------- routing + events
 function render(errs) {
   if (!store) { app.innerHTML = signInScreen(); return; }
+  // Demo mode (only when no sign-in is set up) needs no code; signed-in accounts do, once.
+  if (store.kind !== "local" && !isLicensed(doc)) { app.innerHTML = licenceScreen(); return; }
   const [, page, kind, id] = (location.hash || "#/").split("/");
   if (!page) app.innerHTML = homeScreen();
   else if (page === "add") app.innerHTML = addScreen();
@@ -540,6 +562,7 @@ app.addEventListener("click", async (e) => {
   if (!el || el.tagName === "INPUT") return;
   const { action } = el.dataset;
   if (action === "signin") return signIn(el.dataset.kind);
+  if (action === "licence") return unlock();
   if (action === "nav") return go(el.dataset.to);
   if (action === "back") {
     if (draft?.dirty && !confirm("Leave without saving?")) return;

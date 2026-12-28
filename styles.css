@@ -181,3 +181,7 @@ details.more summary { min-height: var(--tap); display: flex; align-items: cente
 .btn.finish { background: var(--teal-pale); border-color: var(--teal); color: var(--teal); font-weight: 700; }
 details.finished { margin-top: 18px; }
 details.finished small { color: var(--navy-soft); font-weight: 400; }
+.code-input {
+  width: 100%; max-width: 340px; margin: 8px auto 12px; display: block; padding: 14px 12px; text-align: center;
+  font-size: 22px; letter-spacing: 2px; text-transform: uppercase; border: 2px solid var(--navy); border-radius: 10px;
+}
