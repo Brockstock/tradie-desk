@@ -21,6 +21,15 @@ The phone app that sits between the Excel packs and Repair Manager:
   are skipped, so importing twice is safe.
 - Calm colours (cream, navy, gold, teal). No red anywhere. Big buttons for gloves.
 
+## Where it lives
+
+- **Live app:** https://brockstock.github.io/tradie-desk/ (free GitHub Pages, from the `main` branch, root folder)
+- **Privacy page:** https://brockstock.github.io/tradie-desk/privacy.html (linked on Google's sign-in screen settings)
+- **Code:** https://github.com/Brockstock/tradie-desk (public, because free GitHub Pages needs a public repo)
+
+**To put out a new version:** bump `VERSION` in `sw.js` (td-v4 → td-v5 …), commit, then `git push`. GitHub
+rebuilds the site in about a minute. Phones pick it up the next time the app is opened twice.
+
 ## Try it on your Mac
 
 1. Open Terminal and go to the app folder:
