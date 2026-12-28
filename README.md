@@ -14,6 +14,10 @@ The phone app that sits between the Excel packs and Repair Manager:
     Open → Fixed → Signed off. Late items turn gold.
   - **Trips**: ute logbook. Odometer start is filled in from the last trip. Shows the business-use %.
   - **Receipts**: snap the receipt, type the amount and supplier. GST is worked out (amount ÷ 11).
+- **Calcs** (the wide tile under the four): concrete slab/footing/piers/steps, stairs with set-out table, decking, roof
+  pitch, baluster marks, paint and bricks/blocks. Answers update as you type. Works without a job. "Save to job" keeps
+  the sizes and answer with the open job (tap to reopen, Delete to remove); saved calcs go on a "Calcs" sheet at the end
+  of that job's Excel copy in Drive. Import skips that sheet.
 - **Works with no signal.** It's an installable web app ("Add to Home Screen"). Everything saves on the phone first,
   then goes up to Drive/OneDrive when signal comes back.
 - **Job folders in Google Drive** (automatic): "Tradie Desk/Jobs/<Job name> - <address>" holds an up-to-date

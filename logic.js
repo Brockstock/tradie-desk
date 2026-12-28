@@ -330,8 +330,10 @@ export function mirrorFingerprints(doc) {
   const name = doc.profile?.name || "";
   const out = {};
   for (const job of doc.jobs) {
+    const calcs = (doc.calcs || []).filter((c) => c.jobId === job.id);
+    // calcs only join the hash when there are some, so older jobs don't all re-copy after this update
     out[job.id] = hash(JSON.stringify([job, name, doc.diary.filter((e) => e.jobId === job.id),
-      doc.defects.filter((d) => d.jobId === job.id)]));
+      doc.defects.filter((d) => d.jobId === job.id), ...(calcs.length ? [calcs] : [])]));
   }
   if (doc.trips.length) out.ute = hash(JSON.stringify([doc.ute, doc.trips]));
   if (doc.receipts.length) out.money = hash(JSON.stringify([name, doc.receipts]));
@@ -341,3 +343,17 @@ export function mirrorFingerprints(doc) {
 /** Which copies changed since they were last written to Drive. synced = { key: fingerprint }. */
 export const changedMirrors = (doc, synced = {}) =>
   Object.entries(mirrorFingerprints(doc)).filter(([k, h]) => synced[k] !== h).map(([k]) => k);
+
+// ---------------------------------------------------------------- saved calcs (doc.calcs)
+/** Adds a saved calc to the doc (new doc, nothing mutated). Older docs without calcs work. */
+export const addCalc = (doc, saved) => ({ ...doc, calcs: [...(doc.calcs || []), saved] });
+export const removeCalc = (doc, id) => ({ ...doc, calcs: (doc.calcs || []).filter((c) => c.id !== id) });
+export const calcsForJob = (doc, jobId) =>
+  (doc.calcs || []).filter((c) => c.jobId === jobId).sort((a, b) => b.savedAt - a.savedAt);
+
+/** "Calcs" sheet for the job's Excel copy: date, calculator, inputs, result. Oldest first. */
+export function calcsAoa(calcs) {
+  const rows = [...calcs].sort((a, b) => a.savedAt - b.savedAt)
+    .map((c) => [new Date(c.savedAt).toLocaleDateString("en-CA"), c.name, c.inputsText || "", c.summary || ""]);
+  return [["Date", "Calculator", "Inputs", "Result"], ...rows];
+}

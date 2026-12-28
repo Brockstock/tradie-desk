@@ -4,7 +4,7 @@ import * as L from "./logic.js";
 
 const WIDTHS = {
   diary: [12, 15, 9, 24, 32, 32, 28, 16, 11], defects: [6, 16, 34, 16, 12, 12, 13, 12, 10, 8],
-  trips: [12, 15, 15, 32, 9, 26, 22], receipts: [12, 18, 24, 20, 14, 14, 13], labels: [40, 44],
+  trips: [12, 15, 15, 32, 9, 26, 22], receipts: [12, 18, 24, 20, 14, 14, 13], labels: [40, 44], calcs: [12, 24, 60, 70],
 };
 
 function book(sheets) {
@@ -19,11 +19,16 @@ function book(sheets) {
 
 const safeName = (s) => String(s || "Job").replace(/[^\w .-]+/g, "").trim().slice(0, 40) || "Job";
 
-const jobBook = (doc, job) => book([
-  ["Job", L.jobAoa(job, doc.profile), WIDTHS.labels],
-  ["Diary", L.diaryAoa(doc.diary.filter((e) => e.jobId === job.id)), WIDTHS.diary],
-  ["Defects", L.defectsAoa(doc.defects.filter((d) => d.jobId === job.id)), WIDTHS.defects],
-]);
+// Saved calcs go on a trailing "Calcs" sheet (only when there are some); importPack never reads it.
+const jobBook = (doc, job) => {
+  const calcs = (doc.calcs || []).filter((c) => c.jobId === job.id);
+  return book([
+    ["Job", L.jobAoa(job, doc.profile), WIDTHS.labels],
+    ["Diary", L.diaryAoa(doc.diary.filter((e) => e.jobId === job.id)), WIDTHS.diary],
+    ["Defects", L.defectsAoa(doc.defects.filter((d) => d.jobId === job.id)), WIDTHS.defects],
+    ...(calcs.length ? [["Calcs", L.calcsAoa(calcs), WIDTHS.calcs]] : []),
+  ]);
+};
 const uteBook = (doc) => book([
   ["Your Ute", L.uteAoa(doc.ute, doc.trips), WIDTHS.labels],
   ["Trips", L.tripsAoa(doc.trips), WIDTHS.trips],

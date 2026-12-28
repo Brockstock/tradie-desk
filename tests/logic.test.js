@@ -119,3 +119,26 @@ test("next job after finishing: first other open job by name, or null", () => {
   assert.equal(L.nextOpenJobId(jobs, "b"), "a");
   assert.equal(L.nextOpenJobId([{ id: "a", name: "Only" }], "a"), null);
 });
+
+test("saved calcs: add/remove are immutable and old docs without calcs work", () => {
+  const old = { jobs: [{ id: "j" }], diary: [], defects: [] }; // a doc from before Calcs existed
+  const c = { id: "c1", calcId: "paint", name: "Paint", inputs: { perimeterM: 16 }, summary: "8 L", savedAt: 2, jobId: "j" };
+  const a = L.addCalc(old, c);
+  assert.equal(old.calcs, undefined);
+  assert.deepEqual(a.calcs, [c]);
+  const b = L.addCalc(a, { ...c, id: "c2", savedAt: 5 });
+  assert.deepEqual(L.calcsForJob(b, "j").map((x) => x.id), ["c2", "c1"]); // newest first
+  assert.deepEqual(L.removeCalc(b, "c1").calcs.map((x) => x.id), ["c2"]);
+  assert.equal(b.calcs.length, 2);
+  assert.deepEqual(L.removeCalc(old, "x").calcs, []);
+});
+
+test("Calcs sheet rows and fingerprints", () => {
+  const savedAt = new Date("2026-12-28T09:00").getTime();
+  const aoa = L.calcsAoa([{ name: "Concrete slab", inputsText: "Length 6 m", summary: "2.4 m³", savedAt }]);
+  assert.deepEqual(aoa, [["Date", "Calculator", "Inputs", "Result"], ["2026-12-28", "Concrete slab", "Length 6 m", "2.4 m³"]]);
+  const doc = { profile: {}, jobs: [{ id: "j" }], diary: [], defects: [], trips: [], receipts: [] };
+  const before = L.mirrorFingerprints(doc).j;
+  assert.equal(L.mirrorFingerprints({ ...doc, calcs: [] }).j, before); // no calcs → no forced re-copy
+  assert.notEqual(L.mirrorFingerprints(L.addCalc(doc, { id: "c", jobId: "j", savedAt })).j, before);
+});

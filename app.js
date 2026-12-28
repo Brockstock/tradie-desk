@@ -3,9 +3,10 @@ import * as L from "./logic.js";
 import { available, chosenKind, forget, openStorage } from "./storage/index.js";
 import { buildExports, download, importPack } from "./excel.js";
 import { checkCode, isLicensed, withLicence } from "./licence.js";
+import { CALCS, findCalc, inputsText, runCalc, summaryText } from "./calc.js";
 
 const EMPTY = { v: 1, savedAt: 0, profile: { name: "", email: "" }, currentJobId: null,
-  jobs: [], diary: [], defects: [], trips: [], receipts: [], ute: {} };
+  jobs: [], diary: [], defects: [], trips: [], receipts: [], calcs: [], ute: {} };
 
 const AREAS = {
   diary: { title: "Site Diary", one: "Diary entry", emoji: "📓", perJob: true },
@@ -119,6 +120,7 @@ function homeScreen() {
       <a class="tile" href="#/list/defects"><span class="emoji">🔧</span><b>Defects</b><span>${open.length} open${late.length ? ` · <span class="flag">${late.length} late</span>` : ""}</span></a>
       <a class="tile" href="#/list/trips"><span class="emoji">🛻</span><b>Trips</b><span>${doc.trips.length} trips · ${Math.round(use.pct * 100)}% work</span></a>
       <a class="tile" href="#/list/receipts"><span class="emoji">🧾</span><b>Receipts</b><span>${money(spent)} this month</span></a>
+      <a class="tile wide" href="#/calcs"><span class="emoji">🧮</span><b>Calcs</b><span>Concrete, stairs, paint…</span></a>
     </nav>
     <button class="status-line ${attn ? "attn" : ""}" data-action="reconnect" id="status">${esc(store.status())}</button>
     <a class="fab" href="#/add" aria-label="Add">+</a>`;
@@ -412,7 +414,7 @@ async function deleteRecord() {
     if (n && !confirm(`Delete job "${rec.name}" AND its ${n} diary/defect entries? This can't be undone.`)) return;
     if (!n && !confirm(`Delete job "${rec.name}"?`)) return;
     const next = { ...doc, jobs: doc.jobs.filter((j) => j.id !== rec.id), diary: doc.diary.filter((e) => e.jobId !== rec.id),
-      defects: doc.defects.filter((d) => d.jobId !== rec.id), currentJobId: doc.currentJobId === rec.id ? null : doc.currentJobId };
+      defects: doc.defects.filter((d) => d.jobId !== rec.id), calcs: doc.calcs.filter((c) => c.jobId !== rec.id), currentJobId: doc.currentJobId === rec.id ? null : doc.currentJobId };
     if (await commit(next, "Job deleted")) goBack("#/jobs");
     return;
   }
@@ -457,6 +459,83 @@ async function showPhotos() {
     if (photoUrls.has(id)) img.src = photoUrls.get(id);
     else img.alt = "Photo not on this phone yet";
   }
+}
+
+// ---------------------------------------------------------------- calcs (work without a job)
+function calcsScreen() {
+  const job = currentJob();
+  const saved = job ? L.calcsForJob(doc, job.id) : [];
+  const savedHtml = job ? `<h2 class="calc-h">Saved for ${esc(job.name)}</h2>
+    ${saved.length ? `<ul class="list">${saved.map((c) => `<li class="item"><a class="main" href="#/calc/${esc(c.calcId)}/${esc(c.id)}">
+      <div class="t">${esc(c.name)} · ${L.showDate(new Date(c.savedAt).toLocaleDateString("en-CA"))}</div><div class="s">${esc(c.summary)}</div></a>
+      <button class="btn quiet" style="width:auto;margin:0" data-action="rm-calc" data-id="${esc(c.id)}" aria-label="Delete saved ${esc(c.name)}">Delete</button></li>`).join("")}</ul>`
+      : `<p class="hint">Nothing saved yet. Open a calc and tap "Save to job".</p>`}<h2 class="calc-h">All calcs</h2>` : "";
+  return `${bar("Calcs", { back: "#/" })}${savedHtml}
+    <ul class="list">${CALCS.map((c) => `<li class="item"><a class="main" href="#/calc/${c.id}"><div class="t">${esc(c.name)}</div>
+      <div class="s">${esc(c.description)}</div></a><span aria-hidden="true">›</span></li>`).join("")}</ul>`;
+}
+
+/** Inputs as typed on the calc screen. Blank boxes are left out so the calc uses its own default or asks. */
+function readCalcInputs(calc) {
+  const form = document.getElementById("calc-form");
+  const out = {};
+  for (const fl of calc.fields) {
+    const raw = String(form?.elements[fl.key]?.value ?? "").trim();
+    if (raw !== "") out[fl.key] = fl.options ? raw : Number(raw.replace(",", "."));
+  }
+  return out;
+}
+
+function calcResults(calc, inputs) {
+  if (calc.fields.some((fl) => fl.required && inputs[fl.key] === undefined)) return `<p class="hint calc-wait">Type your sizes above. The answer shows here as you type.</p>`;
+  const r = runCalc(calc, inputs);
+  if (!r.ok) return `<p class="err">${esc(r.error)}</p>`;
+  const [head, ...rest] = r.lines;
+  return `<div class="summary calc-result"><b>${esc(head)}</b>${rest.map((x) => `<div>${esc(x)}</div>`).join("")}</div>
+    ${r.warnings.map((w) => `<p class="err">${esc(w)}</p>`).join("")}
+    ${r.table?.rows.length ? `<table class="calc-table"><thead><tr>${r.table.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>
+      <tbody>${r.table.rows.map((row) => `<tr>${row.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>` : ""}`;
+}
+
+function calcScreen(id, savedId) {
+  const calc = findCalc(id);
+  if (!calc) return `${bar("Not found", { back: "#/calcs" })}<p class="empty">That calc has gone.</p>`;
+  const saved = savedId ? doc.calcs.find((c) => c.id === savedId) : null;
+  const inputs = saved?.inputs || Object.fromEntries(calc.fields.filter((fl) => fl.default !== undefined).map((fl) => [fl.key, fl.default]));
+  const job = currentJob();
+  const field = (fl) => {
+    const v = inputs[fl.key];
+    if (fl.options) {
+      return `<div class="field"><div class="label" id="c-${fl.key}">${esc(fl.label)}</div><div class="chips" role="radiogroup" aria-labelledby="c-${fl.key}">
+        ${fl.options.map(([val, text], i) => `<input type="radio" id="c-${fl.key}-${i}" name="${fl.key}" value="${esc(val)}" ${val === (v ?? fl.default) ? "checked" : ""}>
+        <label for="c-${fl.key}-${i}">${esc(text)}</label>`).join("")}</div></div>`;
+    }
+    return `<div class="field"><label for="c-${fl.key}">${esc(fl.label)}${fl.required ? "" : ` <small>(optional)</small>`}</label>
+      <div class="unit-input"><input type="text" inputmode="decimal" autocomplete="off" id="c-${fl.key}" name="${fl.key}" value="${esc(v ?? "")}">
+      ${fl.unit ? `<span>${esc(fl.unit)}</span>` : ""}</div></div>`;
+  };
+  return `${bar(calc.name, { back: "#/calcs", sub: saved ? `Saved ${L.showDate(new Date(saved.savedAt).toLocaleDateString("en-CA"))}` : "" })}
+    <form id="calc-form" data-calc="${esc(calc.id)}" novalidate>${calc.fields.map(field).join("")}</form>
+    <div id="calc-out" aria-live="polite">${calcResults(calc, inputs)}</div>
+    <p class="hint">${esc(calc.notes)}</p>
+    ${job && !L.isFinished(job) ? `<button class="btn primary" data-action="save-calc" data-id="${esc(calc.id)}">Save to job: ${esc(job.name)}</button>` : ""}`;
+}
+
+async function saveCalc(id) {
+  const calc = findCalc(id);
+  const job = currentJob();
+  if (!calc || !job || L.isFinished(job)) return;
+  const inputs = readCalcInputs(calc);
+  if (!runCalc(calc, inputs).ok) return toast("Fill in the boxes first.");
+  const rec = { id: crypto.randomUUID(), calcId: calc.id, name: calc.name, inputs, inputsText: inputsText(calc, inputs),
+    summary: summaryText(calc, inputs), savedAt: Date.now(), jobId: job.id };
+  await commit(L.addCalc(doc, rec), `Saved to ${job.name}. Find it in Calcs.`);
+}
+
+async function deleteCalc(id) {
+  const c = doc.calcs.find((x) => x.id === id);
+  if (!c || !confirm(`Delete this saved ${c.name}? This can't be undone.`)) return;
+  if (await commit(L.removeCalc(doc, id), "Deleted")) render();
 }
 
 // ---------------------------------------------------------------- menu: Excel in/out, account
@@ -537,6 +616,8 @@ function render(errs) {
   else if (page === "add") app.innerHTML = addScreen();
   else if (page === "menu") app.innerHTML = menuScreen();
   else if (page === "jobs") app.innerHTML = jobsScreen();
+  else if (page === "calcs") app.innerHTML = calcsScreen();
+  else if (page === "calc" && kind) app.innerHTML = calcScreen(kind, id && decodeURIComponent(id));
   else if (page === "list" && AREAS[kind]) {
     if (AREAS[kind].perJob && !currentJob()) { toast("Pick or add a job first"); return location.replace("#/jobs"); }
     app.innerHTML = listScreen(kind);
@@ -590,6 +671,8 @@ app.addEventListener("click", async (e) => {
   if (action === "finish-job") return finishJob(el.dataset.id);
   if (action === "reopen-job") return reopenJob(el.dataset.id);
   if (action === "delete") return deleteRecord();
+  if (action === "save-calc") return saveCalc(el.dataset.id);
+  if (action === "rm-calc") return deleteCalc(el.dataset.id);
   if (action === "export") return download(buildExports(doc)[Number(el.dataset.i)]);
   if (action === "signout") return signOut();
   if (action === "reconnect" && store.needsReconnect?.()) {
@@ -604,7 +687,15 @@ app.addEventListener("change", (e) => {
   else if (action === "import" && file) doImport(file);
   if (action) e.target.value = ""; // lets the same file be picked again
 });
-app.addEventListener("input", () => { if (draft && !draft.dirty) draft = { ...draft, dirty: true }; });
+app.addEventListener("input", (e) => {
+  const form = e.target.closest("#calc-form");
+  if (form) {
+    const calc = findCalc(form.dataset.calc);
+    document.getElementById("calc-out").innerHTML = calcResults(calc, readCalcInputs(calc));
+    return;
+  }
+  if (draft && !draft.dirty) draft = { ...draft, dirty: true };
+});
 app.addEventListener("submit", (e) => { e.preventDefault(); saveForm(); });
 
 async function boot() {
