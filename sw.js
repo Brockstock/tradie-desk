@@ -1,6 +1,6 @@
 // Offline: keep the app's own files on the phone. Bump VERSION whenever any file below changes.
-const VERSION = "td-v3";
-const FILES = ["./", "index.html", "styles.css", "app.js", "logic.js", "excel.js", "config.js",
+const VERSION = "td-v4";
+const FILES = ["./", "index.html", "privacy.html", "styles.css", "app.js", "logic.js", "excel.js", "config.js",
   "storage/index.js", "storage/local.js", "storage/cloud.js", "storage/google.js", "storage/microsoft.js",
   "vendor/xlsx.full.min.js", "vendor/msal-browser.min.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"];
 

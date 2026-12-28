@@ -79,6 +79,7 @@ function signInScreen(message = "") {
     ${any ? "" : `<button class="btn gold" data-action="signin" data-kind="local">Try it now: Demo mode</button>
       <p class="note">Demo mode saves on this phone only. Google and Microsoft sign-in switch on once Tradie Desk is set up.</p>`}
     ${message ? `<p class="err">${esc(message)}</p>` : ""}
+    <p class="note"><a href="privacy.html">Privacy</a></p>
   </section>`;
 }
 
@@ -447,6 +448,7 @@ function menuScreen() {
     <h2>Account</h2>
     <p>${store.kind === "local" ? "Demo mode: saved on this phone only." : `Signed in${who ? ` as ${esc(who)}` : ""}. ${esc(store.status())}.`}</p>
     ${store.kind === "local" ? "" : `<button class="btn quiet" data-action="signout">Sign out</button>`}
+    <a class="btn quiet" href="privacy.html">Privacy</a>
   </section>`;
 }
 
