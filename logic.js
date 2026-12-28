@@ -1,0 +1,263 @@
+// Pure logic: no DOM, no storage. Column names and header rows match the Excel packs
+// (~/tradie-kit/build_new3.py) so data moves Excel -> app -> Excel without retyping.
+
+export const WEATHER = ["Fine", "Hot", "Windy", "Showers", "Rain - no work"];
+export const STATUSES = ["Open", "Fixed", "Signed off"];
+export const CATS = ["Materials", "Subcontractors", "Fuel", "Vehicle", "Tools & equipment", "Insurance",
+  "Phone & internet", "Accountant & fees", "Advertising", "Workwear & PPE", "Licences & training", "Bank fees", "Other"];
+
+export const COLUMNS = {
+  diary: ["Date", "Weather", "Hours lost", "Who was on site", "Work done today",
+    "Client instructions / changes", "Delays / problems", "Photos", "Variation needed?"],
+  defects: ["No.", "Room / area", "What's wrong", "Who fixes it", "Found on", "Fix by",
+    "Status", "Fixed on", "Days open", "Late?"],
+  trips: ["Date", "Odometer start", "Odometer end", "Where to", "Km", "Why (business reason)", "Check"],
+  receipts: ["Date", "Supplier", "What for", "Category", "Amount paid", "Has GST? (blank = Yes)", "GST credit"],
+};
+// 1-based Excel row of each table's header, same as the packs.
+export const HEADER_ROW = { diary: 7, defects: 7, trips: 4, receipts: 4 };
+export const SHEET = { diary: "Diary", defects: "Defects", trips: "Trips", receipts: "Money Out" };
+
+const DATE_FMT = "dd/mm/yyyy";
+const EXCEL_EPOCH = Date.UTC(1899, 11, 30);
+const DAY_MS = 86400000;
+
+// ---------------------------------------------------------------- dates
+export const today = () => new Date().toLocaleDateString("en-CA"); // local YYYY-MM-DD
+export const isYmd = (s) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
+
+export function ymdToSerial(ymd) {
+  const [y, m, d] = ymd.split("-").map(Number);
+  return (Date.UTC(y, m - 1, d) - EXCEL_EPOCH) / DAY_MS;
+}
+
+export function serialToYmd(serial) {
+  return new Date(EXCEL_EPOCH + Math.round(serial) * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** Accepts an Excel serial, a JS Date, "YYYY-MM-DD" or "dd/mm/yyyy"; returns "YYYY-MM-DD" or "". */
+export function toYmd(v) {
+  if (v === null || v === undefined || v === "") return "";
+  if (typeof v === "number" && v > 0) return serialToYmd(v);
+  if (v instanceof Date && !isNaN(v)) return v.toLocaleDateString("en-CA");
+  const s = String(v).trim();
+  if (isYmd(s)) return s;
+  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+  if (!m) return "";
+  const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+  return `${y}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+}
+
+export const showDate = (ymd) => (isYmd(ymd) ? ymd.split("-").reverse().join("/") : "");
+const daysBetween = (a, b) => (ymdToSerial(b) - ymdToSerial(a));
+
+// ---------------------------------------------------------------- rules
+export const round2 = (n) => Math.round(n * 100) / 100;
+const isNum = (v) => typeof v === "number" && Number.isFinite(v);
+
+export const tripKm = (t) => (isNum(t.odoStart) && isNum(t.odoEnd) ? Math.max(0, t.odoEnd - t.odoStart) : 0);
+
+/** Business-use % like the pack: business km / (logbook end odo - start odo), capped at 100%. */
+export function businessUse(trips, ute = {}) {
+  const bizKm = trips.reduce((sum, t) => sum + tripKm(t), 0);
+  const lastOdo = Math.max(0, ...trips.map((t) => (isNum(t.odoEnd) ? t.odoEnd : 0)));
+  const endOdo = isNum(ute.endOdo) ? ute.endOdo : lastOdo; // logbook still running: use latest reading
+  const totalKm = isNum(ute.startOdo) ? Math.max(0, endOdo - ute.startOdo) : 0;
+  const pct = totalKm > 0 ? Math.min(1, bizKm / totalKm) : 0;
+  return { bizKm, totalKm, pct };
+}
+
+export const gstOf = (amount, hasGst) => (hasGst && isNum(amount) ? round2(amount / 11) : 0);
+
+export const isLate = (d, now = today()) => d.status === "Open" && isYmd(d.fixBy) && now > d.fixBy;
+
+export function daysOpen(d, now = today()) {
+  if (!isYmd(d.foundOn)) return "";
+  return daysBetween(d.foundOn, isYmd(d.fixedOn) ? d.fixedOn : now);
+}
+
+export const nextStatus = (s) => STATUSES[(STATUSES.indexOf(s) + 1) % STATUSES.length];
+
+/** Returns a new defect with the next status; fills/clears "fixed on" to match. */
+export function cycleDefect(d, now = today()) {
+  const status = nextStatus(d.status);
+  const fixedOn = status === "Open" ? "" : d.fixedOn || now;
+  return { ...d, status, fixedOn };
+}
+
+// ---------------------------------------------------------------- validation
+const REQUIRED = {
+  jobs: { name: "Give the job a name" },
+  diary: { date: "Pick the date" },
+  defects: { room: "Which room or area?", what: "What's wrong?", foundOn: "When was it found?" },
+  trips: { date: "Pick the date", odoStart: "Odometer at the start", odoEnd: "Odometer at the end" },
+  receipts: { date: "Pick the date", supplier: "Who was it from?", amount: "How much was it?" },
+  ute: {},
+};
+const NUMBERS = { diary: ["hoursLost"], trips: ["odoStart", "odoEnd"], receipts: ["amount"], ute: ["startOdo", "endOdo"] };
+
+/** Returns { field: friendly message } — empty object means OK. */
+export function validate(kind, rec) {
+  const errs = {};
+  for (const [k, msg] of Object.entries(REQUIRED[kind] || {})) {
+    const v = rec[k];
+    if (v === undefined || v === null || (typeof v === "string" && !v.trim())) errs[k] = msg;
+  }
+  for (const k of NUMBERS[kind] || []) {
+    if (errs[k] || rec[k] === undefined || rec[k] === null || rec[k] === "") continue;
+    if (!isNum(rec[k])) errs[k] = "Numbers only";
+    else if (rec[k] < 0) errs[k] = "Can't be less than zero";
+  }
+  if (kind === "diary" && !errs.hoursLost && rec.hoursLost > 24) errs.hoursLost = "There are only 24 hours in a day";
+  if (kind === "diary" && rec.weather !== "Rain - no work" && !String(rec.work || "").trim()) errs.work = "What got done today?";
+  if (kind === "trips" && !errs.odoStart && !errs.odoEnd && rec.odoEnd < rec.odoStart) {
+    errs.odoEnd = "End reading is less than the start. Check the numbers.";
+  }
+  if (kind === "ute" && isNum(rec.startOdo) && isNum(rec.endOdo) && rec.endOdo < rec.startOdo) {
+    errs.endOdo = "End reading is less than the start. Check the numbers.";
+  }
+  return errs;
+}
+
+// ---------------------------------------------------------------- export (array-of-arrays for SheetJS)
+const dateCell = (ymd) => (isYmd(ymd) ? { t: "n", v: ymdToSerial(ymd), z: DATE_FMT } : null);
+const num = (v) => (isNum(v) ? v : null);
+const str = (v) => (v === undefined || v === null || v === "" ? null : String(v));
+const fx = (f, v) => ({ t: typeof v === "number" ? "n" : "s", v, f });
+
+/** Pads with empty rows so the header lands on the pack's header row. */
+function table(titleText, sub, kind, rows) {
+  const top = [[titleText], [sub]];
+  while (top.length < HEADER_ROW[kind] - 1) top.push([]);
+  return [...top, COLUMNS[kind], ...rows];
+}
+
+export const photoNames = (ids = []) => ids.map((id) => `photo-${id}.jpg`);
+
+export function diaryAoa(entries) {
+  const rows = [...entries].sort((a, b) => a.date.localeCompare(b.date)).map((e) => [
+    dateCell(e.date), str(e.weather), num(e.hoursLost), str(e.who), str(e.work), str(e.instructions),
+    str(e.delays), str([e.photoNote, ...photoNames(e.photos)].filter(Boolean).join(", ")), e.variation ? "Yes" : null,
+  ]);
+  return table("Site Diary", "One line per day.", "diary", rows);
+}
+
+export function defectsAoa(defects, now = today()) {
+  const first = HEADER_ROW.defects + 1;
+  const rows = [...defects].sort((a, b) => a.no - b.no).map((d, i) => {
+    const r = first + i;
+    return [d.no, str(d.room), str(d.what), str(d.who), dateCell(d.foundOn), dateCell(d.fixBy), str(d.status),
+      dateCell(d.fixedOn),
+      fx(`IF(E${r}="","",IF(ISNUMBER(H${r}),H${r},TODAY())-E${r})`, daysOpen(d, now)),
+      fx(`IF(OR(F${r}="",G${r}<>"Open"),"",IF(TODAY()>F${r},"Late",""))`, isLate(d, now) ? "Late" : "")];
+  });
+  return table("Defects List", "Everything to fix before handover.", "defects", rows);
+}
+
+export function jobAoa(job, profile = {}) {
+  return [["Job"], ["Fill in once."], [], ["Job name", str(job.name)], ["Client", str(job.client)],
+    ["Site address", str(job.address)], ["Builder / contractor", str(profile.name)],
+    ["Start date", dateCell(job.startDate)]];
+}
+
+export function tripsAoa(trips) {
+  const first = HEADER_ROW.trips + 1;
+  const rows = [...trips].sort((a, b) => a.date.localeCompare(b.date) || a.odoStart - b.odoStart).map((t, i) => {
+    const r = first + i;
+    return [dateCell(t.date), num(t.odoStart), num(t.odoEnd), str(t.where),
+      fx(`IF(AND(ISNUMBER(B${r}),ISNUMBER(C${r})),MAX(0,C${r}-B${r}),"")`, tripKm(t)), str(t.why), null];
+  });
+  return table("Trips", "Business trips only. One line per trip.", "trips", rows);
+}
+
+export function uteAoa(ute = {}, trips = []) {
+  const { bizKm, totalKm, pct } = businessUse(trips, ute);
+  return [["Your Ute"], ["Fill in the yellow cells."], [],
+    ["Vehicle (make, model, rego)", str(ute.vehicle)],
+    ["Logbook start date", dateCell(ute.startDate)],
+    ["Odometer at start", num(ute.startOdo)],
+    ["Logbook end date", dateCell(ute.endDate)],
+    ["Odometer at end", num(ute.endOdo)],
+    ["Total km in logbook period", fx("MAX(0,B8-B6)", totalKm)],
+    ["Business km (from Trips)", fx(`SUM(Trips!E${HEADER_ROW.trips + 1}:E${HEADER_ROW.trips + 400})`, bizKm)],
+    ["Weeks covered", fx('IF(OR(B5="",B7=""),0,ROUND((B7-B5+1)/7,1))', 0)],
+    ["BUSINESS-USE %", { ...fx("IFERROR(MIN(1,B10/B9),0)", pct), z: "0.0%" }]];
+}
+
+export function receiptsAoa(receipts) {
+  const first = HEADER_ROW.receipts + 1;
+  const rows = [...receipts].sort((a, b) => a.date.localeCompare(b.date)).map((m, i) => {
+    const r = first + i;
+    return [dateCell(m.date), str(m.supplier), str(m.whatFor), str(m.category), num(m.amount),
+      m.hasGst ? null : "No",
+      fx(`IF(E${r}="","",IF(AND(Setup!$B$6="Yes",F${r}<>"No"),ROUND(E${r}/11,2),0))`, gstOf(m.amount, m.hasGst))];
+  });
+  return table("Money Out", "Receipts and bills, amounts incl. GST. Keep the receipt.", "receipts", rows);
+}
+
+export function setupAoa(profile = {}) {
+  // shortcut: GST registered defaults to Yes; ask once in-app when the BAS screen is built (v2).
+  return [["Setup"], ["Fill in once."], [], ["Business name", str(profile.name)],
+    ["Financial year starts", dateCell(`${fyStartYear()}-07-01`)], ["GST registered? (Yes / No)", "Yes"],
+    ["Put aside for income tax (% of profit)", { t: "n", v: 0.25, z: "0%" }]];
+}
+
+const fyStartYear = (ymd = today()) => Number(ymd.slice(0, 4)) - (Number(ymd.slice(5, 7)) < 7 ? 1 : 0);
+
+// ---------------------------------------------------------------- import (rows from sheet_to_json header:1)
+/** Finds the pack's header row (by its first column name) and returns the data rows under it. */
+export function dataRows(aoa, kind) {
+  const h = aoa.findIndex((row) => row && String(row[0] ?? "").trim() === COLUMNS[kind][0]);
+  if (h < 0) return [];
+  return aoa.slice(h + 1).filter((row) => row && row.some((c) => c !== null && c !== undefined && c !== ""));
+}
+
+const text = (v) => (v === null || v === undefined ? "" : String(v).trim());
+const numOrNull = (v) => (v === "" || v === null || v === undefined || isNaN(Number(v)) ? null : Number(v));
+
+export function rowsToDiary(aoa) {
+  return dataRows(aoa, "diary").map((r) => ({
+    date: toYmd(r[0]), weather: WEATHER.includes(text(r[1])) ? text(r[1]) : "Fine", hoursLost: numOrNull(r[2]) ?? 0,
+    who: text(r[3]), work: text(r[4]), instructions: text(r[5]), delays: text(r[6]), photoNote: text(r[7]),
+    variation: text(r[8]).toLowerCase() === "yes", photos: [],
+  })).filter((e) => e.date);
+}
+
+export function rowsToDefects(aoa) {
+  return dataRows(aoa, "defects").map((r, i) => ({
+    no: numOrNull(r[0]) ?? i + 1, room: text(r[1]), what: text(r[2]), who: text(r[3]), foundOn: toYmd(r[4]),
+    fixBy: toYmd(r[5]), status: STATUSES.includes(text(r[6])) ? text(r[6]) : "Open", fixedOn: toYmd(r[7]), photos: [],
+  })).filter((d) => d.what);
+}
+
+export function rowsToTrips(aoa) {
+  return dataRows(aoa, "trips").map((r) => ({
+    date: toYmd(r[0]), odoStart: numOrNull(r[1]), odoEnd: numOrNull(r[2]), where: text(r[3]), why: text(r[5]),
+  })).filter((t) => t.date && t.odoStart !== null && t.odoEnd !== null);
+}
+
+export function rowsToReceipts(aoa) {
+  return dataRows(aoa, "receipts").map((r) => ({
+    date: toYmd(r[0]), supplier: text(r[1]), whatFor: text(r[2]),
+    category: CATS.includes(text(r[3])) ? text(r[3]) : "Other", amount: numOrNull(r[4]),
+    hasGst: text(r[5]).toLowerCase() !== "no", photos: [],
+  })).filter((m) => m.date && m.amount !== null);
+}
+
+/** Reads label/value pairs (column A label, column B value) from a Job / Your Ute / Setup sheet. */
+export function labelValues(aoa) {
+  return Object.fromEntries(aoa.filter((r) => r && r[0]).map((r) => [text(r[0]), r[1]]));
+}
+
+/** Key used to skip rows already in the app, so importing the same file twice adds nothing. */
+export const dedupeKey = {
+  diary: (e) => `${e.date}|${e.work}`,
+  defects: (d) => `${d.room}|${d.what}`,
+  trips: (t) => `${t.date}|${t.odoStart}|${t.odoEnd}`,
+  receipts: (m) => `${m.date}|${m.supplier}|${m.amount}`,
+};
+
+export function mergeNew(existing, incoming, kind) {
+  const seen = new Set(existing.map(dedupeKey[kind]));
+  return incoming.filter((r) => !seen.has(dedupeKey[kind](r)));
+}

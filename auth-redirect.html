@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head><meta charset="utf-8"><title>Signing in…</title></head>
+<body>
+<p>Signing in… this window closes by itself.</p>
+<!-- Microsoft sign-in pop-up lands here and hands the result back to the app (MSAL v5 redirect bridge). -->
+<script src="vendor/msal-redirect-bridge.min.js"></script>
+<script>msalRedirectBridge.broadcastResponseToMainFrame().catch((e) => { document.body.textContent = "Sign-in problem: " + e.message; });</script>
+</body>
+</html>
