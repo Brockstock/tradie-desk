@@ -8,13 +8,24 @@ The phone app that sits between the Excel packs and Repair Manager:
 
 - **Sign in once** with Google (Gmail) or Microsoft (Outlook). That's the whole setup. After that, everything
   saves by itself into a "Tradie Desk" folder in the customer's own Google Drive or OneDrive. We hold none of their data.
-- **Home screen** has four big tiles and one big **+**:
+- **Home screen** is laid out like a phone app:
+  - A navy top with "G'day <name>" and today's date, and the **current job card** sitting over it: job name, address,
+    latest diary photo, three figures (diary days, open defects, late) and two buttons: **Change job** and **Finish job**.
+  - **Quick access**: five round-cornered buttons for Diary, Defects, Trips, Receipts and Calcs.
+  - **Recent on this job**: the last few diary days and defects, each marked Diary or Defect.
+  - A **bottom bar** on every screen: Home, Jobs, a raised gold **+**, Calcs, More. The **+** adds whatever the screen
+    is about (a defect on Defects, a job on Jobs), otherwise it asks what to add.
+- **The four areas**:
   - **Diary**: one entry a day per job. Date, weather and who was on site are filled in for you. Photos from the camera.
-  - **Defects**: room, what's wrong, who fixes it, fix-by date, photos. Tap the status to move it along:
+  - **Defects**: room, what's wrong, who fixes it, fix-by date, photos. Tap the status pill on a card to move it along:
     Open → Fixed → Signed off. Late items turn gold.
   - **Trips**: ute logbook. Odometer start is filled in from the last trip. Shows the business-use %.
   - **Receipts**: snap the receipt, type the amount and supplier. GST is worked out (amount ÷ 11).
-- **Calcs** (the wide tile under the four): concrete slab/footing/piers/steps, stairs with set-out table, decking, roof
+- **Jobs**: one card per job. Tap a card to switch to it, the pencil to edit it. The current job has a gold outline and
+  its own Finish job button; finished jobs fold away at the bottom with a Reopen button.
+- **Forms** keep the **Save** button fixed at the bottom of the screen. Empty lists show a picture, a line and one button.
+- Dates on screen read like "Thu 24 Dec" (the year shows only when it isn't this year). Excel files keep the pack's date format.
+- **Calcs** (grouped Concrete / Carpentry / Walls and finishes): concrete slab/footing/piers/steps, stairs with set-out table, decking, roof
   pitch, baluster marks, paint and bricks/blocks. Answers update as you type. Works without a job. "Save to job" keeps
   the sizes and answer with the open job (tap to reopen, Delete to remove); saved calcs go on a "Calcs" sheet at the end
   of that job's Excel copy in Drive. Import skips that sheet.
@@ -92,7 +103,9 @@ Once an ID is filled in, its sign-in button appears and Demo mode is hidden.
 ## How it's built (for whoever works on it next)
 
 - Plain HTML/CSS/JS, no build step. `index.html`, `styles.css`, `app.js` (screens), `logic.js` (pure rules and the
-  Excel column layouts, tested in `tests/`), `excel.js` (Excel in/out).
+  Excel column layouts, tested in `tests/`), `excel.js` (Excel in/out), `icons.js` (inline line icons, no icon font).
+- Look and feel lives in the variables at the top of `styles.css`: one spacing scale (4/8/12/16/24/32), one corner
+  scale, one shadow scale, the colours. No red anywhere (late and warnings are gold). Tap targets are 48px or more.
 - `storage/` is the only place that knows where data lives. One interface (`storage/index.js`):
   `local.js` (IndexedDB on the phone), `cloud.js` (phone-first copy + sync), `google.js` (Drive, `drive.file`),
   `microsoft.js` (OneDrive app folder via MSAL). Data is one JSON file plus a Photos folder.

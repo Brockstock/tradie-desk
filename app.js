@@ -3,8 +3,8 @@ import * as L from "./logic.js";
 import { available, chosenKind, forget, openStorage } from "./storage/index.js";
 import { buildExports, download, importPack } from "./excel.js";
 import { checkCode, isLicensed, withLicence } from "./licence.js";
-import { CALCS, findCalc, inputsText, runCalc, summaryText } from "./calc.js";
-import { icon } from "./icons.js";
+import { CALCS, findCalc, inputsText, plural, runCalc, summaryText } from "./calc.js";
+import { brandMark, icon } from "./icons.js";
 
 const EMPTY = { v: 1, savedAt: 0, profile: { name: "", email: "" }, currentJobId: null,
   jobs: [], diary: [], defects: [], trips: [], receipts: [], calcs: [], ute: {} };
@@ -28,7 +28,8 @@ const photoUrls = new Map();
 // ---------------------------------------------------------------- helpers
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const money = (n) => (typeof n === "number" ? n.toLocaleString("en-AU", { style: "currency", currency: "AUD" }) : "");
-const dayName = (ymd) => (L.isYmd(ymd) ? new Date(`${ymd}T12:00`).toLocaleDateString("en-AU", { weekday: "short" }) : "");
+const dayDate = (ymd) => L.niceDate(ymd, { weekday: true });
+const stampDate = (ms) => L.niceDate(new Date(ms).toLocaleDateString("en-CA"));
 const currentJob = () => doc.jobs.find((j) => j.id === doc.currentJobId) || null;
 const forJob = (kind) => doc[kind].filter((r) => r.jobId === doc.currentJobId);
 const last = (list, key = "date") => [...list].sort((a, b) => String(b[key]).localeCompare(String(a[key])))[0];
@@ -63,18 +64,19 @@ async function commit(next, msg) {
   }
 }
 
-function bar(title, { back, sub, right = "" } = {}) {
-  return `<header class="bar">
-    ${back ? `<button class="icon-btn" data-action="back" data-to="${esc(back)}" aria-label="Back">${icon("back", 26)}</button>` : ""}
-    <h1>${esc(title)}${sub ? `<span class="sub">${esc(sub)}</span>` : ""}</h1>${right}</header>`;
+function bar(title, { back, sub } = {}) {
+  return `<header class="bar bleed ${back ? "has-back" : ""}">
+    ${back ? `<button class="icon-btn" data-action="back" data-to="${esc(back)}" aria-label="Back">${icon("back", 24)}</button>` : ""}
+    <div class="bar-txt"><h1>${esc(title)}</h1>${sub ? `<p class="sub">${esc(sub)}</p>` : ""}</div></header>`;
 }
 
 /** Bottom tab bar. The raised + adds whatever the screen is about (a defect on Defects, a job on Jobs), else opens the Add menu. */
 function tabbar(active, addKind) {
-  const tab = (key, href, label) => `<a class="tab ${active === key ? "on" : ""}" href="${href}"${active === key ? ` aria-current="page"` : ""}>${icon(key)}<span>${label}</span></a>`;
+  const tab = (key, href, label) => `<a class="tab ${active === key ? "on" : ""}" href="${href}"${active === key ? ` aria-current="page"` : ""}>
+    <span class="tab-ic">${icon(key, 22)}</span><span>${label}</span></a>`;
   const add = addKind
-    ? `<button class="tab-add" data-action="new" data-kind="${esc(addKind)}" aria-label="Add ${esc(AREAS[addKind].one)}">${icon("plus", 30)}</button>`
-    : `<a class="tab-add" href="#/add" aria-label="Add">${icon("plus", 30)}</a>`;
+    ? `<button class="tab-add" data-action="new" data-kind="${esc(addKind)}" aria-label="Add ${esc(AREAS[addKind].one)}">${icon("plus", 28)}</button>`
+    : `<a class="tab-add" href="#/add" aria-label="Add">${icon("plus", 28)}</a>`;
   return `<nav class="tabbar" aria-label="Main">${tab("home", "#/", "Home")}${tab("jobs", "#/jobs", "Jobs")}
     <span class="tab-mid">${add}</span>${tab("calcs", "#/calcs", "Calcs")}${tab("menu", "#/menu", "More")}</nav>`;
 }
@@ -82,35 +84,48 @@ function tabbar(active, addKind) {
 /** Small square photo for a list row, or the area's icon when there's no photo. showPhotos() fills the img. */
 const thumb = (kind, photos) => (photos?.length
   ? `<span class="thumb"><img data-photo="${esc(photos[0])}" alt=""></span>`
-  : `<span class="thumb none">${icon(kind)}</span>`);
+  : `<span class="thumb none">${icon(kind, 24)}</span>`);
+
+const tile = (name) => `<span class="tile">${icon(name, 22)}</span>`;
+const lateTag = (text = "Late") => `<span class="tag late">${icon("clock", 12)}${text}</span>`;
+
+/** Friendly "nothing here yet" block: a picture, a line or two, and one clear button. */
+const emptyState = (ic, title, line, action = "") => `<div class="empty"><span class="empty-ic ${action ? "can-add" : ""}">${icon(ic, 34)}</span>
+  <h2>${title}</h2><p>${line}</p>${action}</div>`;
+const loadingHtml = (text) => `<div class="loading"><span class="spinner"></span><p>${text}</p></div>`;
 
 // ---------------------------------------------------------------- screens
-function welcome(title, line, body) {
-  return `<section class="welcome">
-    <div class="welcome-top"><img class="logo" src="icons/icon-192.png" alt=""><h1>${title}</h1><p>${line}</p></div>
+function welcome(title, line, body, extra = "") {
+  return `<section class="welcome bleed">
+    <div class="welcome-top"><img class="logo" src="icons/icon-192.png" alt="" width="84" height="84"><h1>${title}</h1><p class="lede">${line}</p>${extra}</div>
     <div class="welcome-card">${body}</div></section>`;
 }
 
 function signInScreen(message = "") {
   const a = available();
   const any = a.google || a.microsoft;
-  return welcome("Tradie Desk", "Diary, defects, ute trips and receipts.<br>Saved in your own Google or Microsoft account.", `
-    ${a.google ? `<button class="btn primary" data-action="signin" data-kind="google">Sign in with Google (Gmail)</button>` : ""}
-    ${a.microsoft ? `<button class="btn primary" data-action="signin" data-kind="microsoft">Sign in with Microsoft (Outlook)</button>` : ""}
-    ${any ? "" : `<button class="btn gold" data-action="signin" data-kind="local">Try it now: Demo mode</button>
-      <p class="note">Demo mode saves on this phone only. Google and Microsoft sign-in switch on once Tradie Desk is set up.</p>`}
+  const features = [["diary", "Site diary &amp; defects"], ["trips", "Ute logbook &amp; receipts"], ["calcs", `${CALCS.length} trade calculators`]];
+  const drive = [a.google && "Google Drive", a.microsoft && "OneDrive"].filter(Boolean).join(" or ");
+  return welcome("Tradie Desk", "Site paperwork, done on the spot.", `
     ${message ? `<p class="err">${esc(message)}</p>` : ""}
-    <p class="note">${icon("shield", 16)} We hold none of your data. <a href="privacy.html">Privacy</a></p>`);
+    ${a.google ? `<button class="btn brand" data-action="signin" data-kind="google">${brandMark("google")}<span>Sign in with Google</span></button>` : ""}
+    ${a.microsoft ? `<button class="btn brand" data-action="signin" data-kind="microsoft">${brandMark("microsoft")}<span>Sign in with Microsoft</span></button>` : ""}
+    ${any ? `<p class="trust">${icon("lock", 16)}<span>Your data stays in your own ${drive}.</span></p>`
+      : `<button class="btn gold" data-action="signin" data-kind="local">Try it now: Demo mode</button>
+      <p class="note">Demo mode saves on this phone only. Google sign-in switches on once Tradie Desk is set up.</p>`}
+    <p class="note fine">${icon("shield", 15)} We hold none of your data. <a href="privacy.html">Privacy</a></p>`,
+    `<ul class="features">${features.map(([ic, text]) => `<li><span class="f-ic">${icon(ic, 20)}</span>${text}</li>`).join("")}</ul>`);
 }
 
 function licenceScreen(message = "") {
-  return welcome("One last step", "Type the licence code from your Tradie Desk download.<br>You only do this once. It's saved in your account.", `
+  return welcome("One last step", "Type the licence code from your Tradie Desk download.", `
     <label class="label-sm" for="licence-code">${icon("key", 18)} Licence code</label>
-    <input id="licence-code" class="code-input" autocomplete="off" autocapitalize="characters" spellcheck="false"
+    <input type="text" id="licence-code" class="code-input" autocomplete="off" autocapitalize="characters" spellcheck="false"
       placeholder="TD-XXXX-XXXX-XXXX">
-    <button class="btn primary" data-action="licence">Unlock Tradie Desk</button>
     ${message ? `<p class="err">${esc(message)}</p>` : ""}
-    <p class="note">No code yet? <a href="https://f50b1q-kg.myshopify.com/collections/all">Get Tradie Desk</a> · <a href="privacy.html">Privacy</a></p>`);
+    <button class="btn primary" data-action="licence">Unlock Tradie Desk</button>
+    <p class="trust">${icon("lock", 16)}<span>You only do this once.</span></p>
+    <p class="note fine">No code yet? <a href="https://f50b1q-kg.myshopify.com/collections/all">Get Tradie Desk</a> · <a href="privacy.html">Privacy</a></p>`);
 }
 
 async function unlock() {
@@ -121,36 +136,39 @@ async function unlock() {
 
 function jobCard(job) {
   if (!job) {
-    return `<section class="card job-card empty-job"><p>${doc.jobs.length ? "Pick the job you're on today." : "Add your first job to start a diary and defects list."}</p>
-      <a class="btn primary" href="${doc.jobs.length ? "#/jobs" : "#/edit/jobs/new"}">${doc.jobs.length ? "Pick a job" : "Add a job"}</a></section>`;
+    const some = doc.jobs.length > 0;
+    return `<section class="card job-card">${emptyState("jobs", some ? "Pick today's job" : "Add your first job",
+      some ? "Choose the job you're on to see its diary and defects." : "A job holds its own site diary and defects list.",
+      `<a class="btn primary auto" href="${some ? "#/jobs" : "#/edit/jobs/new"}">${some ? "Pick a job" : `${icon("plus", 20)} Add a job`}</a>`)}</section>`;
   }
   const s = L.jobStats(doc, job.id);
   const done = L.isFinished(job);
   return `<section class="card job-card">
-    <a class="job-head" href="#/jobs">
-      <span class="job-txt"><small>Current job</small><b>${esc(job.name)}</b>
-        ${job.address ? `<span class="addr">${icon("pin", 16)}${esc(job.address)}</span>` : ""}</span>
+    <a class="job-head" href="#/jobs" aria-label="Current job: ${esc(job.name)}. Change job">
+      <span class="job-txt"><span class="eyebrow">Current job <span class="chip ${done ? "grey" : "teal"}">${done ? `Finished ${L.niceDate(job.finishedAt)}` : "Open"}</span></span>
+        <b>${esc(job.name)}</b>
+        ${job.address ? `<span class="addr">${icon("pin", 15)}<span>${esc(job.address)}</span></span>` : ""}</span>
       ${s.lastPhoto ? `<span class="thumb big"><img data-photo="${esc(s.lastPhoto)}" alt="Latest diary photo"></span>` : ""}
     </a>
-    <div class="job-meta"><span class="chip ${done ? "grey" : "teal"}">${done ? `Finished ${L.showDate(job.finishedAt)}` : "Open"}</span>
-      <a class="link-sm" href="#/jobs">Change job ${icon("chevron", 16)}</a></div>
     <div class="stats">
-      <a href="#/list/diary"><b>${s.diaryDays}</b><span>Diary days</span></a>
-      <a href="#/list/defects"><b>${s.open}</b><span>Open defects</span></a>
-      <a href="#/list/defects" class="${s.late ? "warn" : ""}"><b>${s.late}</b><span>Late</span></a>
+      <a href="#/list/diary" class="${s.diaryDays ? "" : "zero"}"><b>${s.diaryDays}</b><span>Diary ${s.diaryDays === 1 ? "day" : "days"}</span></a>
+      <a href="#/list/defects" class="${s.open ? "" : "zero"}"><b>${s.open}</b><span>Open ${s.open === 1 ? "defect" : "defects"}</span></a>
+      <a href="#/list/defects" class="${s.late ? "warn" : "zero"}"><b>${s.late}</b><span>Late</span></a>
     </div>
-    ${done ? `<button class="btn quiet" data-action="reopen-job" data-id="${esc(job.id)}">${icon("reopen", 20)} Reopen job</button>`
-      : `<button class="btn finish" data-action="finish-job" data-id="${esc(job.id)}">${icon("check", 20)} Finish job</button>`}
+    <div class="job-acts"><a class="btn quiet sm" href="#/jobs">${icon("swap", 18)} Change job</a>
+    ${done ? `<button class="btn finish sm" data-action="reopen-job" data-id="${esc(job.id)}">${icon("reopen", 18)} Reopen job</button>`
+      : `<button class="btn finish sm" data-action="finish-job" data-id="${esc(job.id)}">${icon("check", 18)} Finish job</button>`}</div>
   </section>`;
 }
 
 function recentRow({ kind, rec }) {
-  const title = kind === "diary" ? `${dayName(rec.date)} ${L.showDate(rec.date)} · ${esc(rec.weather)}` : `#${esc(rec.no)} ${esc(rec.room)}: ${esc(rec.what)}`;
-  const sub = kind === "diary" ? esc(rec.work || rec.delays || "No work") : `${esc(rec.status)}${rec.fixBy ? ` · fix by ${L.showDate(rec.fixBy)}` : ""}`;
-  const late = kind === "defects" && L.isLate(rec);
-  return `<li><a class="item" href="#/edit/${kind}/${esc(rec.id)}">${thumb(kind, rec.photos)}
-    <span class="txt"><span class="t">${title}</span><span class="s">${late ? `<span class="tag late">${icon("clock", 13)} Late</span> ` : ""}${sub}</span></span>
-    ${icon("chevron", 20)}</a></li>`;
+  const isDiary = kind === "diary";
+  const title = isDiary ? `${dayDate(rec.date)}<span class="soft"> · ${esc(rec.weather)}</span>` : `${esc(rec.room)}: ${esc(rec.what)}`;
+  const sub = isDiary ? esc(rec.work || rec.delays || "No work") : `${esc(rec.status)}${rec.fixBy ? ` · Fix by ${L.niceDate(rec.fixBy)}` : ""}`;
+  return `<li><a class="row" href="#/edit/${kind}/${esc(rec.id)}">${thumb(kind, rec.photos)}
+    <span class="txt"><span class="kind">${icon(kind, 13)}${isDiary ? "Diary" : `Defect #${esc(rec.no)}`}${!isDiary && L.isLate(rec) ? lateTag() : ""}</span>
+      <span class="t one">${title}</span><span class="s one">${sub}</span></span>
+    ${icon("chevron", 18)}</a></li>`;
 }
 
 function homeScreen() {
@@ -160,68 +178,68 @@ function homeScreen() {
   const name = L.firstName(doc.profile);
   const quick = [["diary", "#/list/diary"], ["defects", "#/list/defects"], ["trips", "#/list/trips"], ["receipts", "#/list/receipts"], ["calcs", "#/calcs"]];
   const recent = job ? L.recentEntries(doc, job.id, 4) : [];
-  return `<header class="hero"><div class="hero-row"><img src="icons/icon-192.png" alt=""><span>Tradie Desk</span></div>
+  return `<header class="hero bleed"><div class="hero-row"><img src="icons/icon-192.png" alt="" width="28" height="28"><span>Tradie Desk</span></div>
       <h1>G'day${name ? ` ${esc(name)}` : ""}</h1><p>${esc(date)}</p></header>
     ${jobCard(job)}
     <h2 class="sec-h">Quick access</h2>
     <nav class="quick" aria-label="Quick access">${quick.map(([k, href]) =>
-      `<a href="${href}"><span class="q-ic">${icon(k, 26)}</span>${k === "calcs" ? "Calcs" : AREAS[k].short}</a>`).join("")}</nav>
-    ${recent.length ? `<h2 class="sec-h">Recent on this job</h2><ul class="list">${recent.map(recentRow).join("")}</ul>` : ""}
-    <button class="status-line ${attn ? "attn" : ""}" data-action="reconnect" id="status">${esc(store.status())}</button>
+      `<a href="${href}"><span class="q-ic">${icon(k, 24)}</span><span>${k === "calcs" ? "Calcs" : AREAS[k].short}</span></a>`).join("")}</nav>
+    ${recent.length ? `<h2 class="sec-h">Recent on this job</h2><ul class="list group card">${recent.map(recentRow).join("")}</ul>` : ""}
+    <button class="status-line ${attn ? "attn" : ""}" data-action="reconnect">${icon("cloud", 16)}<span id="status">${esc(store.status())}</span></button>
     ${tabbar("home")}`;
 }
 
 function addScreen() {
-  return `${bar("Add", { back: "#/" })}
+  return `${bar("Add", { back: "#/", sub: "What are you adding?" })}
     <div class="add-grid">${["diary", "defects", "trips", "receipts"].map((k) =>
-      `<button class="card add-card" data-action="new" data-kind="${k}"><span class="q-ic">${icon(k, 28)}</span>${AREAS[k].one}</button>`).join("")}
-    <button class="card add-card wide" data-action="new" data-kind="jobs"><span class="q-ic">${icon("jobs", 28)}</span>New job</button></div>
+      `<button class="card add-card" data-action="new" data-kind="${k}"><span class="q-ic">${icon(k, 26)}</span>${AREAS[k].one}</button>`).join("")}
+    <button class="card add-card wide" data-action="new" data-kind="jobs"><span class="q-ic">${icon("jobs", 26)}</span>New job</button></div>
     ${tabbar("")}`;
 }
 
 function listItem(kind, r) {
-  const href = `#/edit/${kind}/${r.id}`;
-  const row = (inner, cls = "", extra = "") => `<li class="item ${cls}"><a class="main with-thumb" href="${href}">${inner}</a>${extra}</li>`;
-  const txt = (t, sub) => `<span class="txt"><span class="t">${t}</span><span class="s">${sub}</span></span>`;
+  const txt = (t, sub, extra = "") => `<span class="txt"><span class="t">${t}</span><span class="s">${sub}</span>${extra}</span>`;
+  const card = (inner, cls = "", foot = "") => `<li class="card entry ${cls}"><a class="entry-main" href="#/edit/${kind}/${esc(r.id)}">${inner}</a>${foot}</li>`;
   if (kind === "diary") {
-    return row(`${thumb(kind, r.photos)}${txt(`${dayName(r.date)} ${L.showDate(r.date)} · ${esc(r.weather)}`,
-      `${esc(r.work || r.delays || "No work")}${r.photos?.length > 1 ? ` · ${r.photos.length} photos` : ""}`)}`,
-      "", r.variation ? `<span class="tag">Variation</span>` : "");
+    const tags = [r.variation && `<span class="tag">Variation</span>`, r.hoursLost > 0 && `<span class="tag plain">${icon("clock", 12)}${esc(r.hoursLost)} h lost</span>`,
+      r.photos?.length > 1 && `<span class="tag plain">${icon("images", 12)}${r.photos.length} photos</span>`].filter(Boolean);
+    return card(`${thumb(kind, r.photos)}${txt(`${dayDate(r.date)}<span class="soft"> · ${esc(r.weather)}</span>`,
+      esc(r.work || r.delays || "No work"), tags.length ? `<span class="tags">${tags.join("")}</span>` : "")}`);
   }
   if (kind === "defects") {
     const late = L.isLate(r);
-    return row(`${thumb(kind, r.photos)}${txt(`#${esc(r.no)} ${esc(r.room)}: ${esc(r.what)}`,
-      `${late ? `<span class="tag late">${icon("clock", 13)} Late</span> ` : ""}${esc(r.who || "Who fixes it?")}${r.fixBy ? ` · fix by ${L.showDate(r.fixBy)}` : ""}`)}`,
-      `${late ? "late" : ""} ${r.status === "Signed off" ? "done" : ""}`,
-      `<button class="status-chip" data-action="cycle" data-id="${esc(r.id)}" data-s="${esc(r.status)}" aria-label="Status ${esc(r.status)}, tap to change">${esc(r.status)}</button>`);
+    const when = r.status !== "Open" && r.fixedOn ? `Fixed ${L.niceDate(r.fixedOn)}` : r.fixBy ? `Fix by ${L.niceDate(r.fixBy)}` : "";
+    return card(`${thumb(kind, r.photos)}${txt(`<span class="soft">#${esc(r.no)}</span> ${esc(r.room)}: ${esc(r.what)}`,
+      `${esc(r.who || "Who fixes it?")}${when ? ` · ${when}` : ""}`)}`, late ? "late" : "",
+      `<div class="entry-foot"><button class="status-chip" data-action="cycle" data-id="${esc(r.id)}" data-s="${esc(r.status)}" aria-label="Status ${esc(r.status)}, tap to change">
+        <span class="pill">${r.status === "Signed off" ? icon("check", 14) : `<i class="dot"></i>`}${esc(r.status)}${icon("chevron", 14)}</span></button>${late ? lateTag() : ""}</div>`);
   }
   if (kind === "trips") {
-    return row(`${thumb(kind)}${txt(`${L.showDate(r.date)} · ${esc(r.where)}`, esc(r.why))}`, "", `<span class="amt">${L.tripKm(r).toLocaleString()} km</span>`);
+    return card(`${thumb(kind)}${txt(esc(r.where), `${dayDate(r.date)} · ${esc(r.why)}`)}<span class="amt">${L.tripKm(r).toLocaleString()} km</span>`);
   }
-  return row(`${thumb(kind, r.photos)}${txt(esc(r.supplier), `${L.showDate(r.date)} · ${esc(r.category)}`)}`, "", `<span class="amt">${money(r.amount)}</span>`);
+  return card(`${thumb(kind, r.photos)}${txt(esc(r.supplier), `${dayDate(r.date)} · ${esc(r.category)}`)}<span class="amt">${money(r.amount)}</span>`);
 }
 
 function summary(kind) {
+  const col = (value, label) => `<span class="sum-col"><b>${value}</b><small>${label}</small></span>`;
   if (kind === "trips") {
     const u = L.businessUse(doc.trips, doc.ute);
-    return `<a class="summary" style="display:block;text-decoration:none;color:#fff" href="#/edit/ute/ute">
-      <div class="row"><span>Business use</span><b>${(u.pct * 100).toFixed(1)}%</b></div>
-      <div class="row"><span>${u.bizKm.toLocaleString()} work km of ${u.totalKm.toLocaleString()} km</span>
-      <span class="sum-link">${doc.ute.startOdo == null ? "Set logbook start" : "Logbook"} ${icon("chevron", 16)}</span></div></a>`;
+    return `<a class="summary" href="#/edit/ute/ute">
+      ${col(`${(u.pct * 100).toFixed(1)}%`, "Business use")}${col(`${u.bizKm.toLocaleString()} km`, `Work km of ${u.totalKm.toLocaleString()}`)}
+      <span class="sum-foot"><span>${icon("trips", 16)} ${esc(doc.ute.vehicle || "Your ute")}</span>
+        <span class="sum-link">${doc.ute.startOdo == null ? "Set logbook start" : "Logbook"} ${icon("chevron", 16)}</span></span></a>`;
   }
   if (kind === "receipts") {
     const month = L.today().slice(0, 7);
     const mine = doc.receipts.filter((m) => m.date.startsWith(month));
     const total = mine.reduce((s, m) => s + (m.amount || 0), 0);
     const gst = mine.reduce((s, m) => s + L.gstOf(m.amount, m.hasGst), 0);
-    return `<div class="summary"><div class="row"><span>This month</span><b>${money(total)}</b></div>
-      <div class="row"><span>GST in it</span><span>${money(L.round2(gst))}</span></div></div>`;
+    return `<div class="summary">${col(money(total), "Spent this month")}${col(money(L.round2(gst)), "GST in it")}</div>`;
   }
   if (kind === "defects") {
     const list = forJob("defects");
     const n = (s) => list.filter((d) => d.status === s).length;
-    return `<div class="summary"><div class="row"><span>Open <b>${n("Open")}</b></span><span>Fixed <b>${n("Fixed")}</b></span>
-      <span>Signed off <b>${n("Signed off")}</b></span></div></div>`;
+    return `<div class="summary">${col(n("Open"), "Open")}${col(n("Fixed"), "Fixed")}${col(n("Signed off"), "Signed off")}</div>`;
   }
   return "";
 }
@@ -231,32 +249,35 @@ function jobCardRow(j) {
   const prog = L.defectProgress(s);
   const cur = j.id === doc.currentJobId;
   const done = L.isFinished(j);
+  const when = done ? `Finished ${L.niceDate(j.finishedAt)}` : j.startDate ? `Started ${L.niceDate(j.startDate)}` : "";
   return `<li class="card jcard ${cur ? "current" : ""}" data-job="${esc(j.id)}">
     <button class="jcard-main" data-action="pick-job" data-id="${esc(j.id)}" aria-label="${cur ? "Current job: " : "Switch to "}${esc(j.name)}">
-      <span class="jcard-top"><b>${esc(j.name)}</b><span class="chip ${done ? "grey" : "teal"}">${done ? "Finished" : cur ? "Current" : "Open"}</span></span>
-      ${j.address ? `<span class="addr">${icon("pin", 16)}${esc(j.address)}</span>` : ""}
-      <span class="jcard-counts"><span>${icon("diary", 16)} ${s.diaryDays} diary</span><span>${icon("defects", 16)} ${s.open} open</span>
-        ${s.late ? `<span class="tag late">${icon("clock", 13)} ${s.late} late</span>` : ""}
-        ${done ? `<span>${icon("check", 16)} Finished ${L.showDate(j.finishedAt)}</span>` : j.startDate ? `<span>${icon("calendar", 16)} Started ${L.showDate(j.startDate)}</span>` : ""}</span>
+      <span class="jcard-top"><span class="chip ${done ? "grey" : cur ? "gold" : "teal"}">${done ? "Finished" : cur ? "Current" : "Open"}</span>
+        ${s.late ? lateTag(`${s.late} late`) : ""}${when ? `<span class="when">${when}</span>` : ""}</span>
+      <b>${esc(j.name)}</b>
+      ${j.address ? `<span class="addr">${icon("pin", 15)}<span>${esc(j.address)}</span></span>` : ""}
+      <span class="jcard-counts"><span>${icon("diary", 15)}${plural(s.diaryDays, "diary day")}</span><span>${icon("defects", 15)}${plural(s.open, "open defect")}</span></span>
       ${prog === null ? "" : `<span class="prog"><span class="prog-bar"><span style="width:${Math.round(prog * 100)}%"></span></span>
-        <small>${s.signedOff} of ${s.total} defects signed off</small></span>`}
+        <span class="prog-lbl"><span>${s.signedOff} of ${plural(s.total, "defect")} signed off</span><span>${Math.round(prog * 100)}%</span></span></span>`}
     </button>
-    <div class="jcard-acts">${done ? `<button class="btn quiet sm" data-action="reopen-job" data-id="${esc(j.id)}">${icon("reopen", 18)} Reopen job</button>` : ""}
-      <a class="btn quiet sm" href="#/edit/jobs/${esc(j.id)}">${icon("edit", 18)} Edit</a></div>
+    <a class="icon-btn jcard-edit" href="#/edit/jobs/${esc(j.id)}" aria-label="Edit ${esc(j.name)}">${icon("edit", 18)}</a>
+    ${done ? `<div class="jcard-acts"><button class="btn quiet sm" data-action="reopen-job" data-id="${esc(j.id)}">${icon("reopen", 18)} Reopen job</button></div>`
+      : cur ? `<div class="jcard-acts"><button class="btn finish sm" data-action="finish-job" data-id="${esc(j.id)}">${icon("check", 18)} Finish job</button></div>` : ""}
   </li>`;
 }
 
 function jobsScreen() {
-  const cur = currentJob();
   const open = [...L.openJobs(doc.jobs)].sort((a, b) => a.name.localeCompare(b.name));
   const done = L.finishedJobs(doc.jobs);
+  const addJob = `<a class="btn primary auto" href="#/edit/jobs/new">${icon("plus", 20)} Add a job</a>`;
   return `${bar("Jobs", { sub: `${open.length} open · ${done.length} finished` })}
     ${doc.jobs.length > 1 ? `<label class="search">${icon("search", 20)}<input type="search" id="job-search" placeholder="Search jobs or addresses" aria-label="Search jobs" autocomplete="off"></label>` : ""}
     ${open.length ? `<ul class="list jobs">${open.map(jobCardRow).join("")}</ul>`
-      : `<p class="empty">No open jobs.<br>Tap + to add a job.</p>`}
-    <p class="empty" id="no-match" hidden>No jobs match that.</p>
-    ${cur && !L.isFinished(cur) ? `<button class="btn finish" data-action="finish-job" data-id="${esc(cur.id)}">${icon("check", 20)} Finish job: ${esc(cur.name)}</button>` : ""}
-    ${done.length ? `<details class="more finished"><summary>Finished jobs (${done.length})</summary><ul class="list jobs">${done.map(jobCardRow).join("")}</ul></details>` : ""}
+      : doc.jobs.length ? emptyState("jobs", "No open jobs", "Every job is finished. Start a new one, or reopen one below.", addJob)
+        : emptyState("jobs", "No jobs yet", "A job holds its own site diary and defects list.", addJob)}
+    <p class="hint center" id="no-match" hidden>No jobs match that.</p>
+    ${done.length ? `<details class="fold finished"><summary><span>Finished jobs</span><span class="count">${done.length}</span>${icon("down", 20)}</summary>
+      <ul class="list jobs">${done.map(jobCardRow).join("")}</ul></details>` : ""}
     ${tabbar("jobs", "jobs")}`;
 }
 
@@ -292,6 +313,13 @@ async function reopenJob(id) {
   render();
 }
 
+const EMPTY_LIST = {
+  diary: ["No diary days yet", "Jot down today's work, the weather and a photo. It takes a minute."],
+  defects: ["No defects yet", "Snap a photo, say who fixes it and by when."],
+  trips: ["No trips yet", "Log each work trip and your business use adds itself up."],
+  receipts: ["No receipts yet", "Photograph a receipt and the GST is worked out for you."],
+};
+
 function listScreen(kind) {
   const area = AREAS[kind];
   const job = currentJob();
@@ -304,11 +332,13 @@ function listScreen(kind) {
   }
   const closed = area.perJob && L.isFinished(job);
   const hint = closed ? `<p class="hint">This job is finished. To add more, reopen it in Jobs.</p>`
-    : kind === "defects" && rows.length ? `<p class="hint">Tap the status to move it along: Open → Fixed → Signed off.</p>` : "";
+    : kind === "defects" && rows.length ? `<p class="hint">Tap a status: Open → Fixed → Signed off.</p>` : "";
+  const [emptyTitle, emptyLine] = EMPTY_LIST[kind];
   return `${bar(area.title, { back: "#/", sub: area.perJob ? job?.name : "" })}
-    ${summary(kind)}${hint}
+    ${rows.length ? summary(kind) : ""}${hint}
     ${rows.length ? `<ul class="list">${rows.map((r) => listItem(kind, r)).join("")}</ul>`
-      : `<p class="empty">Nothing here yet.${closed ? "" : `<br>Tap + to add ${kind === "jobs" ? "a job" : `a ${area.one.toLowerCase()}`}.`}</p>`}
+      : emptyState(kind, emptyTitle, closed ? "Nothing was added to this job." : emptyLine,
+        closed ? "" : `<button class="btn primary auto" data-action="new" data-kind="${kind}">${icon("plus", 20)} Add a ${area.one.toLowerCase()}</button>`)}
     ${tabbar(kind === "trips" || kind === "receipts" ? "" : "home", closed ? "" : kind)}`;
 }
 
@@ -399,13 +429,13 @@ function input(f, v) {
   if (f.type === "chips" || f.type === "yesno") {
     const opts = f.type === "yesno" ? [["yes", "Yes"], ["no", "No"]] : f.options.map((o) => [o, o]);
     const cur = f.type === "yesno" ? (v ? "yes" : "no") : v;
-    return `<div class="chips" role="radiogroup" aria-labelledby="${id}">${opts.map(([val, text], i) =>
+    return `<div class="chips ${opts.length <= 3 ? "seg" : ""}" role="radiogroup" aria-labelledby="${id}">${opts.map(([val, text], i) =>
       `<input type="radio" id="${id}-${i}" name="${f.k}" value="${esc(val)}" ${val === cur ? "checked" : ""}><label for="${id}-${i}">${esc(text)}</label>`).join("")}</div>`;
   }
   if (f.type === "photos") {
     return `<div class="photos">${(v || []).map((pid) => `<div class="photo"><img data-photo="${esc(pid)}" alt="Photo">
-      <button type="button" data-action="rm-photo" data-id="${esc(pid)}" aria-label="Remove photo">×</button></div>`).join("")}
-      <label class="add-photo">${icon("camera", 30)}Add photo<input type="file" accept="image/*" capture="environment" data-action="add-photo"></label></div>`;
+      <button type="button" data-action="rm-photo" data-id="${esc(pid)}" aria-label="Remove photo"><span>${icon("x", 16)}</span></button></div>`).join("")}
+      <label class="add-photo">${icon("camera", 26)}<span>Add photo</span><input class="vh" type="file" accept="image/*" capture="environment" data-action="add-photo"></label></div>`;
   }
   return `<input type="text" id="${id}" name="${f.k}" value="${esc(v)}"${list} autocomplete="off">${datalist}`;
 }
@@ -421,7 +451,7 @@ function formScreen(kind, id, errs = {}) {
   const r = `#/edit/${kind}/${id}`;
   if (!draft || draft.route !== r) {
     const existing = kind === "ute" ? doc.ute : doc[kind].find((x) => x.id === id);
-    if (id !== "new" && !existing) return `${bar("Not found", { back: "#/" })}<p class="empty">That item has gone.</p>`;
+    if (id !== "new" && !existing) return `${bar("Not found", { back: "#/" })}${emptyState("search", "That item has gone", "It may have been deleted on another phone.")}`;
     draft = { route: r, kind, rec: structuredClone(existing || defaults(kind)), dirty: false };
   }
   const fs = fields(kind);
@@ -430,12 +460,12 @@ function formScreen(kind, id, errs = {}) {
   const moreOpen = more.some((f) => errs[f.k]);
   const isNew = id === "new";
   const backTo = kind === "jobs" ? "#/jobs" : kind === "ute" ? "#/list/trips" : `#/list/${kind}`;
-  return `${bar(`${isNew ? "New" : ""} ${AREAS[kind].one}`.trim(), { back: backTo, sub: AREAS[kind].perJob ? currentJob()?.name : "" })}
-    <form id="form" class="card form-card" novalidate>
-      ${main.map((f) => field(f, draft.rec, errs)).join("")}
-      ${more.length ? `<details class="more" ${moreOpen ? "open" : ""}><summary>More details</summary>${more.map((f) => field(f, draft.rec, errs)).join("")}</details>` : ""}
-      <button class="btn primary" type="submit">Save</button>
-      ${!isNew && kind !== "ute" ? `<button class="btn quiet" type="button" data-action="delete">Delete this ${AREAS[kind].one.toLowerCase()}</button>` : ""}
+  return `${bar(isNew ? `New ${AREAS[kind].one.toLowerCase()}` : AREAS[kind].one, { back: backTo, sub: AREAS[kind].perJob ? currentJob()?.name : "" })}
+    <form id="form" novalidate>
+      <div class="card form-card">${main.map((f) => field(f, draft.rec, errs)).join("")}
+      ${more.length ? `<details class="fold more" ${moreOpen ? "open" : ""}><summary><span>More details</span>${icon("down", 20)}</summary>${more.map((f) => field(f, draft.rec, errs)).join("")}</details>` : ""}</div>
+      ${!isNew && kind !== "ute" ? `<button class="btn text" type="button" data-action="delete">${icon("trash", 18)} Delete this ${AREAS[kind].one.toLowerCase()}</button>` : ""}
+      <div class="savebar"><button class="btn primary" type="submit">${icon("check", 20)} Save</button></div>
     </form>`;
 }
 
@@ -533,17 +563,27 @@ async function showPhotos() {
 }
 
 // ---------------------------------------------------------------- calcs (work without a job)
+const CALC_GROUPS = [["Concrete", ["concreteSlab", "concreteFooting", "concretePiers", "concreteSteps"]],
+  ["Carpentry", ["stairs", "decking", "roofPitch", "balusters"]], ["Walls and finishes", ["paint", "bricks"]]];
+const CALC_ICONS = { concreteSlab: "layers", concreteFooting: "footing", concretePiers: "cylinder", concreteSteps: "steps", stairs: "stairs",
+  decking: "deck", roofPitch: "pitch", balusters: "fence", paint: "roller", bricks: "brick" };
+const calcIcon = (id) => CALC_ICONS[id] || "calcs";
+
 function calcsScreen() {
   const job = currentJob();
   const saved = job ? L.calcsForJob(doc, job.id) : [];
-  const savedHtml = job ? `<h2 class="calc-h">Saved for ${esc(job.name)}</h2>
-    ${saved.length ? `<ul class="list">${saved.map((c) => `<li class="item"><a class="main" href="#/calc/${esc(c.calcId)}/${esc(c.id)}">
-      <div class="t">${esc(c.name)} · ${L.showDate(new Date(c.savedAt).toLocaleDateString("en-CA"))}</div><div class="s">${esc(c.summary)}</div></a>
-      <button class="btn quiet" style="width:auto;margin:0" data-action="rm-calc" data-id="${esc(c.id)}" aria-label="Delete saved ${esc(c.name)}">Delete</button></li>`).join("")}</ul>`
-      : `<p class="hint">Nothing saved yet. Open a calc and tap "Save to job".</p>`}<h2 class="calc-h">All calcs</h2>` : "";
+  const grouped = CALC_GROUPS.flatMap(([, ids]) => ids);
+  const groups = [...CALC_GROUPS, ["More", CALCS.map((c) => c.id).filter((id) => !grouped.includes(id))]]
+    .map(([name, ids]) => [name, ids.map(findCalc).filter(Boolean)]).filter(([, list]) => list.length);
+  const savedHtml = job ? `<h2 class="sec-h">Saved for ${esc(job.name)}</h2>
+    ${saved.length ? `<ul class="list group card">${saved.map((c) => `<li class="row-wrap"><a class="row" href="#/calc/${esc(c.calcId)}/${esc(c.id)}">${tile(calcIcon(c.calcId))}
+      <span class="txt"><span class="t one">${esc(c.name)}<span class="soft"> · ${stampDate(c.savedAt)}</span></span><span class="s">${esc(c.summary)}</span></span></a>
+      <button class="icon-btn quiet" data-action="rm-calc" data-id="${esc(c.id)}" aria-label="Delete saved ${esc(c.name)}">${icon("trash", 20)}</button></li>`).join("")}</ul>`
+      : `<div class="card empty-row">${tile("calcs")}<span class="txt"><span class="t">Nothing saved yet</span><span class="s">Open a calc and tap "Save to job".</span></span>
+        <a class="btn quiet sm" href="#/calc/${esc(CALCS[0].id)}">Try one</a></div>`}` : "";
   return `${bar("Calcs", { sub: "Answers update as you type" })}${savedHtml}
-    <ul class="list">${CALCS.map((c) => `<li class="item"><a class="main" href="#/calc/${c.id}"><div class="t">${esc(c.name)}</div>
-      <div class="s">${esc(c.description)}</div></a>${icon("chevron", 20)}</li>`).join("")}</ul>
+    ${groups.map(([name, list]) => `<h2 class="sec-h">${esc(name)}</h2><ul class="list group card">${list.map((c) => `<li><a class="row" href="#/calc/${c.id}">${tile(calcIcon(c.id))}
+      <span class="txt"><span class="t">${esc(c.name)}</span><span class="s">${esc(c.description)}</span></span>${icon("chevron", 18)}</a></li>`).join("")}</ul>`).join("")}
     ${tabbar("calcs")}`;
 }
 
@@ -559,38 +599,38 @@ function readCalcInputs(calc) {
 }
 
 function calcResults(calc, inputs) {
-  if (calc.fields.some((fl) => fl.required && inputs[fl.key] === undefined)) return `<p class="hint calc-wait">Type your sizes above. The answer shows here as you type.</p>`;
+  if (calc.fields.some((fl) => fl.required && inputs[fl.key] === undefined)) return `<p class="calc-wait">${icon("calcs", 20)}<span>Type your sizes above. The answer shows here as you type.</span></p>`;
   const r = runCalc(calc, inputs);
   if (!r.ok) return `<p class="err">${esc(r.error)}</p>`;
-  const [head, ...rest] = r.lines;
-  return `<div class="summary calc-result"><b>${esc(head)}</b>${rest.map((x) => `<div>${esc(x)}</div>`).join("")}</div>
+  const { key, rest } = L.resultParts(r.lines);
+  return `<div class="calc-result"><small>Answer</small><b>${esc(key)}</b>${rest.length ? `<ul>${rest.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</div>
     ${r.warnings.map((w) => `<p class="err">${esc(w)}</p>`).join("")}
-    ${r.table?.rows.length ? `<table class="calc-table"><thead><tr>${r.table.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>
-      <tbody>${r.table.rows.map((row) => `<tr>${row.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>` : ""}`;
+    ${r.table?.rows.length ? `<div class="card table-card"><table class="calc-table"><thead><tr>${r.table.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>
+      <tbody>${r.table.rows.map((row) => `<tr>${row.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : ""}`;
 }
 
 function calcScreen(id, savedId) {
   const calc = findCalc(id);
-  if (!calc) return `${bar("Not found", { back: "#/calcs" })}<p class="empty">That calc has gone.</p>`;
+  if (!calc) return `${bar("Not found", { back: "#/calcs" })}${emptyState("calcs", "That calc has gone", "Pick another one from the Calcs list.", `<a class="btn primary auto" href="#/calcs">All calcs</a>`)}`;
   const saved = savedId ? doc.calcs.find((c) => c.id === savedId) : null;
   const inputs = saved?.inputs || Object.fromEntries(calc.fields.filter((fl) => fl.default !== undefined).map((fl) => [fl.key, fl.default]));
   const job = currentJob();
   const field = (fl) => {
     const v = inputs[fl.key];
     if (fl.options) {
-      return `<div class="field"><div class="label" id="c-${fl.key}">${esc(fl.label)}</div><div class="chips" role="radiogroup" aria-labelledby="c-${fl.key}">
+      return `<div class="calc-field"><div class="label" id="c-${fl.key}">${esc(fl.label)}</div><div class="chips seg" role="radiogroup" aria-labelledby="c-${fl.key}">
         ${fl.options.map(([val, text], i) => `<input type="radio" id="c-${fl.key}-${i}" name="${fl.key}" value="${esc(val)}" ${val === (v ?? fl.default) ? "checked" : ""}>
         <label for="c-${fl.key}-${i}">${esc(text)}</label>`).join("")}</div></div>`;
     }
-    return `<div class="field"><label for="c-${fl.key}">${esc(fl.label)}${fl.required ? "" : ` <small>(optional)</small>`}</label>
+    return `<div class="calc-field"><label for="c-${fl.key}">${esc(fl.label)}${fl.required ? "" : ` <small>optional</small>`}</label>
       <div class="unit-input"><input type="text" inputmode="decimal" autocomplete="off" id="c-${fl.key}" name="${fl.key}" value="${esc(v ?? "")}">
-      ${fl.unit ? `<span>${esc(fl.unit)}</span>` : ""}</div></div>`;
+      <span>${esc(fl.unit || "")}</span></div></div>`;
   };
-  return `${bar(calc.name, { back: "#/calcs", sub: saved ? `Saved ${L.showDate(new Date(saved.savedAt).toLocaleDateString("en-CA"))}` : "" })}
-    <form id="calc-form" class="card form-card" data-calc="${esc(calc.id)}" novalidate>${calc.fields.map(field).join("")}</form>
+  return `${bar(calc.name, { back: "#/calcs", sub: saved ? `Saved ${stampDate(saved.savedAt)}` : "" })}
+    <form id="calc-form" class="card calc-card" data-calc="${esc(calc.id)}" novalidate>${calc.fields.map(field).join("")}</form>
     <div id="calc-out" aria-live="polite">${calcResults(calc, inputs)}</div>
-    <p class="hint">${esc(calc.notes)}</p>
-    ${job && !L.isFinished(job) ? `<button class="btn primary" data-action="save-calc" data-id="${esc(calc.id)}">Save to job: ${esc(job.name)}</button>` : ""}
+    ${job && !L.isFinished(job) ? `<button class="btn primary gap-top" data-action="save-calc" data-id="${esc(calc.id)}">Save to job: ${esc(job.name)}</button>` : ""}
+    <p class="hint foot">${esc(calc.notes)}</p>
     ${tabbar("calcs")}`;
 }
 
@@ -615,15 +655,22 @@ async function deleteCalc(id) {
 function menuScreen() {
   const exports = buildExports(doc);
   const who = doc.profile.email || doc.profile.name;
+  const local = store.kind === "local";
   return `${bar("More")}<section class="menu">
-    <div class="card"><h2>${icon("user", 20)} Account</h2>
-    <p>${store.kind === "local" ? "Demo mode: saved on this phone only." : `Signed in${who ? ` as ${esc(who)}` : ""}. ${esc(store.status())}.`}</p>
-    ${store.kind === "local" ? "" : `<button class="btn quiet" data-action="signout">Sign out</button>`}</div>
-    <div class="card"><h2>${icon("download", 20)} Export to Excel</h2><p>Same layout as the Tradie Desk Excel packs.</p>
-    ${exports.map((x, i) => `<button class="btn" data-action="export" data-i="${i}">${icon("download", 20)} ${esc(x.label)}</button>`).join("")}</div>
-    <div class="card"><h2>${icon("upload", 20)} Import from Excel</h2><p>Pick a Site Diary &amp; Defects, Ute Logbook or Bookkeeping pack file. Rows you already have are skipped.</p>
-    <label class="btn">${icon("upload", 20)} Choose an Excel file<input type="file" accept=".xlsx" data-action="import" hidden></label></div>
-    <a class="btn quiet" href="privacy.html">${icon("shield", 20)} Privacy</a>
+    <div class="card acct"><span class="avatar">${icon("user", 24)}</span>
+      <span class="txt"><span class="t">${local ? "Demo mode" : esc(who || "Signed in")}</span><span class="s">${local ? "Saved on this phone only." : `${esc(store.status())}.`}</span></span>
+      ${local ? "" : `<button class="btn quiet sm" data-action="signout">Sign out</button>`}</div>
+    <h2 class="sec-h">Export to Excel</h2>
+    <ul class="list group card">${exports.map((x, i) => { const [name, sub] = x.label.split(": "); return `<li><button class="row" data-action="export" data-i="${i}">${tile("sheet")}
+      <span class="txt"><span class="t">${esc(name)}</span><span class="s one">${esc(sub || "Excel file")}</span></span>${icon("download", 20)}</button></li>`; }).join("")}</ul>
+    <p class="hint">Same layout as the Tradie Desk Excel packs.</p>
+    <h2 class="sec-h">Import from Excel</h2>
+    <ul class="list group card"><li><label class="row">${tile("upload")}<span class="txt"><span class="t">Choose an Excel file</span>
+      <span class="s">A Site Diary &amp; Defects, Ute Logbook or Bookkeeping pack.</span></span>${icon("chevron", 18)}<input class="vh" type="file" accept=".xlsx" data-action="import"></label></li></ul>
+    <p class="hint">Rows you already have are skipped.</p>
+    <h2 class="sec-h">About</h2>
+    <ul class="list group card"><li><a class="row" href="privacy.html">${tile("shield")}<span class="txt"><span class="t">Privacy</span>
+      <span class="s">We hold none of your data.</span></span>${icon("chevron", 18)}</a></li></ul>
   </section>${tabbar("menu")}`;
 }
 
@@ -653,7 +700,7 @@ async function signOut() {
 // ---------------------------------------------------------------- sign-in + start
 function showStatus() {
   const el = document.getElementById("status");
-  if (el) { el.textContent = store.status(); el.classList.toggle("attn", Boolean(store.needsReconnect?.())); }
+  if (el) { el.textContent = store.status(); el.parentElement.classList.toggle("attn", Boolean(store.needsReconnect?.())); }
 }
 
 async function start(kind) {
@@ -663,7 +710,7 @@ async function start(kind) {
 
 async function signIn(kind) {
   try {
-    app.innerHTML = `<p class="loading">Connecting…</p>`;
+    app.innerHTML = loadingHtml("Connecting…");
     store = openStorage(kind, showStatus);
     const profile = await store.signIn();
     await start(kind);
