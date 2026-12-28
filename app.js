@@ -429,7 +429,7 @@ function input(f, v) {
   const datalist = f.list?.length ? `<datalist id="${id}-list">${f.list.map((o) => `<option value="${esc(o)}">`).join("")}</datalist>` : "";
   if (f.type === "date") return `<input type="date" id="${id}" name="${f.k}" value="${esc(v)}">`;
   if (f.type === "num") {
-    return `<input type="number" id="${id}" name="${f.k}" value="${v ?? ""}" min="0" step="${f.step || "1"}" inputmode="${f.step ? "decimal" : "numeric"}">`;
+    return `<input type="number" id="${id}" name="${f.k}" value="${esc(v)}" min="0" step="${f.step || "1"}" inputmode="${f.step ? "decimal" : "numeric"}">`;
   }
   if (f.type === "area") return `<textarea id="${id}" name="${f.k}" rows="3">${esc(v)}</textarea>`;
   if (f.type === "chips" || f.type === "yesno") {
@@ -747,17 +747,19 @@ function render(errs) {
   if (!store) { app.innerHTML = signInScreen(); return; }
   // Demo mode (only when no sign-in is set up) needs no code; signed-in accounts do, once.
   if (store.kind !== "local" && !isLicensed(doc)) { app.innerHTML = licenceScreen(); return; }
-  const [, page, kind, id] = (location.hash || "#/").split("/");
+  const [, page, kind, rawId] = (location.hash || "#/").split("/");
+  let id;
+  try { id = rawId && decodeURIComponent(rawId); } catch { return location.replace("#/"); } // mangled address
   if (!page) app.innerHTML = homeScreen();
   else if (page === "add") app.innerHTML = addScreen();
   else if (page === "menu") app.innerHTML = menuScreen();
   else if (page === "jobs") app.innerHTML = jobsScreen();
   else if (page === "calcs") app.innerHTML = calcsScreen();
-  else if (page === "calc" && kind) app.innerHTML = calcScreen(kind, id && decodeURIComponent(id));
+  else if (page === "calc" && kind) app.innerHTML = calcScreen(kind, id);
   else if (page === "list" && ["diary", "defects", "trips", "receipts"].includes(kind)) {
     if (AREAS[kind].perJob && !currentJob()) { toast("Pick or add a job first"); return location.replace("#/jobs"); }
     app.innerHTML = listScreen(kind);
-  } else if (page === "edit" && AREAS[kind] && id) app.innerHTML = formScreen(kind, decodeURIComponent(id), errs);
+  } else if (page === "edit" && AREAS[kind] && id) app.innerHTML = formScreen(kind, id, errs);
   else return location.replace("#/");
   if (page !== "edit") draft = null;
   showPhotos();
