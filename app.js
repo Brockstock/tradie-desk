@@ -673,14 +673,17 @@ function menuScreen() {
     <div class="card acct"><span class="avatar">${icon("user", 24)}</span>
       <span class="txt"><span class="t">${local ? "Demo mode" : esc(who || "Signed in")}</span><span class="s">${DEMO ? "Sample jobs. Nothing goes to Google Drive." : local ? "Saved on this phone only." : `${esc(store.status())}.`}</span></span>
       ${local ? "" : `<button class="btn quiet sm" data-action="signout">Sign out</button>`}</div>
-    <h2 class="sec-h">Export to Excel</h2>
+    ${DEMO ? `<h2 class="sec-h">Excel in and out</h2>
+    <ul class="list group card">${exports.map((x) => { const [name, sub] = x.label.split(": "); return `<li><a class="row locked" href="${esc(CONFIG.shopUrl)}" target="_blank" rel="noopener">${tile("sheet")}
+      <span class="txt"><span class="t">${esc(name)}</span><span class="s one">${esc(sub || "Excel file")}</span></span>${icon("lock", 18)}</a></li>`; }).join("")}</ul>
+    <p class="hint">Excel export and import are in the full app.</p>` : `<h2 class="sec-h">Export to Excel</h2>
     <ul class="list group card">${exports.map((x, i) => { const [name, sub] = x.label.split(": "); return `<li><button class="row" data-action="export" data-i="${i}">${tile("sheet")}
       <span class="txt"><span class="t">${esc(name)}</span><span class="s one">${esc(sub || "Excel file")}</span></span>${icon("download", 20)}</button></li>`; }).join("")}</ul>
     <p class="hint">Same layout as the Tradie Desk Excel packs.</p>
     <h2 class="sec-h">Import from Excel</h2>
     <ul class="list group card"><li><label class="row">${tile("upload")}<span class="txt"><span class="t">Choose an Excel file</span>
       <span class="s">A Site Diary &amp; Defects, Ute Logbook or Bookkeeping pack.</span></span>${icon("chevron", 18)}<input class="vh" type="file" accept=".xlsx" data-action="import"></label></li></ul>
-    <p class="hint">Rows you already have are skipped.</p>
+    <p class="hint">Rows you already have are skipped.</p>`}
     <h2 class="sec-h">About</h2>
     <ul class="list group card"><li><a class="row" href="privacy.html">${tile("shield")}<span class="txt"><span class="t">Privacy</span>
       <span class="s">We hold none of your data.</span></span>${icon("chevron", 18)}</a></li></ul>
@@ -806,7 +809,7 @@ app.addEventListener("click", async (e) => {
   if (action === "delete") return deleteRecord();
   if (action === "save-calc") return saveCalc(el.dataset.id);
   if (action === "rm-calc") return deleteCalc(el.dataset.id);
-  if (action === "export") return download(buildExports(doc)[Number(el.dataset.i)]);
+  if (action === "export" && !DEMO) return download(buildExports(doc)[Number(el.dataset.i)]);
   if (action === "signout") return signOut();
   if (action === "reconnect" && store.needsReconnect?.()) {
     return store.reconnect().then(() => toast("Reconnected")).catch(() => toast("Couldn't reconnect. Try again."));
@@ -817,7 +820,7 @@ app.addEventListener("change", (e) => {
   const action = e.target.dataset.action;
   const file = e.target.files?.[0];
   if (action === "add-photo" && file) addPhoto(file);
-  else if (action === "import" && file) doImport(file);
+  else if (action === "import" && file && !DEMO) doImport(file);
   if (action) e.target.value = ""; // lets the same file be picked again
 });
 app.addEventListener("input", (e) => {
