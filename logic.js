@@ -357,3 +357,36 @@ export function calcsAoa(calcs) {
     .map((c) => [new Date(c.savedAt).toLocaleDateString("en-CA"), c.name, c.inputsText || "", c.summary || ""]);
   return [["Date", "Calculator", "Inputs", "Result"], ...rows];
 }
+
+// ---------------------------------------------------------------- home / jobs screen figures (pure, for the cards)
+/** "Dave" from "Dave Example"; falls back to the start of the email; "" when neither. */
+export const firstName = (profile) =>
+  String(profile?.name || "").trim().split(/\s+/)[0] || String(profile?.email || "").split("@")[0] || "";
+
+/** Card figures for one job. Late uses the same rule as the Defects list. lastPhoto = newest diary photo id or null. */
+export function jobStats(doc, jobId, now = today()) {
+  const diary = doc.diary.filter((e) => e.jobId === jobId);
+  const defects = doc.defects.filter((d) => d.jobId === jobId);
+  const n = (s) => defects.filter((d) => d.status === s).length;
+  const withPhoto = diary.filter((e) => e.photos?.length).sort((a, b) => b.date.localeCompare(a.date))[0];
+  return { diaryDays: new Set(diary.map((e) => e.date)).size, open: n("Open"), fixed: n("Fixed"), signedOff: n("Signed off"),
+    late: defects.filter((d) => isLate(d, now)).length, total: defects.length, lastPhoto: withPhoto ? withPhoto.photos[0] : null };
+}
+
+/** Share of defects signed off (0–1), or null when the job has none (so no bar is drawn). */
+export const defectProgress = (s) => (s.total ? s.signedOff / s.total : null);
+
+/** Job search: name, address or client contains the words typed (any case). */
+export function jobMatches(job, query) {
+  const q = String(query ?? "").trim().toLowerCase();
+  return !q || [job.name, job.address, job.client].some((v) => String(v ?? "").toLowerCase().includes(q));
+}
+
+/** A job's latest diary days and defects together, newest first: [{ kind, rec, date }]. */
+export function recentEntries(doc, jobId, max = 4) {
+  const rows = [
+    ...doc.diary.filter((e) => e.jobId === jobId).map((rec) => ({ kind: "diary", rec, date: rec.date || "" })),
+    ...doc.defects.filter((d) => d.jobId === jobId).map((rec) => ({ kind: "defects", rec, date: rec.foundOn || "" })),
+  ];
+  return rows.sort((a, b) => b.date.localeCompare(a.date)).slice(0, max);
+}
