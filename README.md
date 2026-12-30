@@ -45,8 +45,8 @@ The phone app that sits between the Excel packs and Repair Manager:
 
 ## Where it lives
 
-- **Live app:** https://brockstock.github.io/tradie-desk/ (free GitHub Pages, from the `main` branch, root folder)
-- **Privacy page:** https://brockstock.github.io/tradie-desk/privacy.html (linked on Google's sign-in screen settings)
+- **Live app:** https://tradie-desk.github.io/ (free GitHub Pages, from the `main` branch, root folder)
+- **Privacy page:** https://tradie-desk.github.io/privacy.html (linked on Google's sign-in screen settings)
 - **Code:** https://github.com/Brockstock/tradie-desk (public, because free GitHub Pages needs a public repo)
 
 **To put out a new version:** bump `VERSION` in `sw.js` (td-v4 → td-v5 …), commit, then `git push`. GitHub
