@@ -282,11 +282,12 @@ export function rowsToTrips(aoa) {
   })).filter((t) => t.date && t.odoStart !== null && t.odoEnd !== null);
 }
 
-export function rowsToReceipts(aoa) {
+export function rowsToReceipts(aoa, jobs = []) {
+  const jobId = (name) => jobs.find((j) => j.name.trim().toLowerCase() === name.trim().toLowerCase())?.id || "";
   return dataRows(aoa, "receipts").map((r) => ({
     date: toYmd(r[0]), supplier: text(r[1]), whatFor: text(r[2]),
     category: CATS.includes(text(r[3])) ? text(r[3]) : "Other", amount: numOrNull(r[4]),
-    hasGst: text(r[5]).toLowerCase() !== "no", photos: [],
+    hasGst: text(r[5]).toLowerCase() !== "no", photos: [], jobId: jobId(text(r[7])),
   })).filter((m) => m.date && m.amount !== null);
 }
 

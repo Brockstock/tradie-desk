@@ -36,6 +36,8 @@ test("pastValues: most used first, last spelling wins, latest record attached; c
   assert.deepEqual(L.crewNames(""), []);
   assert.equal(L.jobSpend(receipts, "a"), 75.5);
   assert.equal(L.jobSpend(receipts, ""), 0);
+  const back = L.rowsToReceipts(L.receiptsAoa(receipts.slice(0, 2), [{ id: "a", name: "Smith reno" }]).map((row) => row.map((c) => (c && typeof c === "object" ? c.v : c))), [{ id: "a", name: "smith reno" }]);
+  assert.deepEqual(back.map((m) => m.jobId), ["a", ""]);
 });
 
 test("late defect rule: open and past fix-by date only", () => {

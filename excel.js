@@ -111,7 +111,7 @@ export async function importPack(file, doc) {
 
   const moneyAoa = sheetAoa(wb, "Money Out");
   if (moneyAoa) {
-    const receipts = withIds(L.mergeNew(next.receipts, L.rowsToReceipts(moneyAoa), "receipts"));
+    const receipts = withIds(L.mergeNew(next.receipts, L.rowsToReceipts(moneyAoa, next.jobs), "receipts"));
     next = { ...next, receipts: [...next.receipts, ...receipts] };
     added.receipts = receipts.length;
   }

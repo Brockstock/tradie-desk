@@ -781,9 +781,14 @@ async function signOut() {
 }
 
 // ---------------------------------------------------------------- sign-in + start
+let lastAttn; // Home's backup banner only redraws with Home, so redraw it when the sign-in state flips
 function showStatus() {
+  const attn = Boolean(store.needsReconnect?.());
+  const was = lastAttn;
+  lastAttn = attn;
+  if (doc && was !== undefined && was !== attn && (location.hash === "" || location.hash === "#/")) return render();
   const el = document.getElementById("status");
-  if (el) { el.textContent = store.status(); el.parentElement.classList.toggle("attn", Boolean(store.needsReconnect?.())); }
+  if (el) { el.textContent = store.status(); el.parentElement.classList.toggle("attn", attn); }
 }
 
 async function start(kind) {
