@@ -2,14 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as L from "../logic.js";
 import { CALCS } from "../calc.js";
-import { calcLocked, DEMO, DEMO_CALCS, demoDoc } from "../demo.js";
+import { DEMO, demoDoc } from "../demo.js";
 
 test("the demo is off unless the address says ?demo, and only unlocks a few calcs", () => {
   assert.equal(DEMO, false);
-  assert.equal(calcLocked("decking"), false); // the real app locks nothing
-  assert.equal(calcLocked("decking", true), true);
-  assert.equal(calcLocked("stairs", true), false);
-  for (const id of DEMO_CALCS) assert.ok(CALCS.some((c) => c.id === id), `${id} is a real calc`);
 });
 
 test("demo sample jobs are valid records dated around today", () => {

@@ -12,7 +12,7 @@ export const COLUMNS = {
   defects: ["No.", "Room / area", "What's wrong", "Who fixes it", "Found on", "Fix by",
     "Status", "Fixed on", "Days open", "Late?"],
   trips: ["Date", "Odometer start", "Odometer end", "Where to", "Km", "Why (business reason)", "Check"],
-  receipts: ["Date", "Supplier", "What for", "Category", "Amount paid", "Has GST? (blank = Yes)", "GST credit"],
+  receipts: ["Date", "Supplier", "What for", "Category", "Amount paid", "Has GST? (blank = Yes)", "GST credit", "Job"],
 };
 // 1-based Excel row of each table's header, same as the packs.
 export const HEADER_ROW = { diary: 7, defects: 7, trips: 4, receipts: 4 };
@@ -91,6 +91,25 @@ export function pastTrips(trips, max = 6) {
     .filter((t) => t.where && tripKm(t) > 0 && !seen.has(t.where.trim().toLowerCase()) && seen.add(t.where.trim().toLowerCase()))
     .slice(0, max).map((t) => ({ where: t.where.trim(), km: tripKm(t), why: t.why || "" }));
 }
+
+/** Values typed before for one field, most used first (spelling as last typed), with that latest record. */
+export function pastValues(list, key, max = 6) {
+  const when = (r) => String(r.date || r.foundOn || "");
+  const by = new Map();
+  for (const r of [...list].sort((a, b) => when(a).localeCompare(when(b)))) {
+    const value = String(r[key] || "").trim();
+    if (!value) continue;
+    const n = (by.get(value.toLowerCase())?.n || 0) + 1;
+    by.set(value.toLowerCase(), { value, n, latest: r });
+  }
+  return [...by.values()].sort((a, b) => b.n - a.n).slice(0, max);
+}
+
+/** Names in a "who was on site" line: "Me, Dave and Jono" -> ["Me", "Dave", "Jono"]. */
+export const crewNames = (who) => String(who || "").split(/\s*(?:,|&|\+|\band\b)\s*/i).map((s) => s.trim()).filter(Boolean);
+
+export const jobSpend = (receipts, jobId) =>
+  receipts.filter((m) => jobId && m.jobId === jobId).reduce((s, m) => s + (typeof m.amount === "number" ? m.amount : 0), 0);
 
 export const gstOf = (amount, hasGst) => (hasGst && isNum(amount) ? round2(amount / 11) : 0);
 
@@ -209,13 +228,15 @@ export function uteAoa(ute = {}, trips = []) {
     ["BUSINESS-USE %", { ...fx("IFERROR(MIN(1,B10/B9),0)", pct), z: "0.0%" }]];
 }
 
-export function receiptsAoa(receipts) {
+export function receiptsAoa(receipts, jobs = []) {
   const first = HEADER_ROW.receipts + 1;
+  const jobName = (id) => jobs.find((j) => j.id === id)?.name || "";
   const rows = [...receipts].sort((a, b) => a.date.localeCompare(b.date)).map((m, i) => {
     const r = first + i;
     return [dateCell(m.date), str(m.supplier), str(m.whatFor), str(m.category), num(m.amount),
       m.hasGst ? null : "No",
-      fx(`IF(E${r}="","",IF(AND(Setup!$B$6="Yes",F${r}<>"No"),ROUND(E${r}/11,2),0))`, gstOf(m.amount, m.hasGst))];
+      fx(`IF(E${r}="","",IF(AND(Setup!$B$6="Yes",F${r}<>"No"),ROUND(E${r}/11,2),0))`, gstOf(m.amount, m.hasGst)),
+      str(jobName(m.jobId))];
   });
   return table("Money Out", "Receipts and bills, amounts incl. GST. Keep the receipt.", "receipts", rows);
 }

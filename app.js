@@ -6,7 +6,7 @@ import { checkCode, isLicensed, withLicence } from "./licence.js";
 import { CALCS, findCalc, inputsText, plural, runCalc, summaryText, toMm, withDefaults } from "./calc.js";
 import { drawCalc } from "./calc-draw.js";
 import { CONFIG } from "./config.js";
-import { calcLocked, DEMO, demoDoc, drawHouse, HOUSE_PHOTO } from "./demo.js";
+import { DEMO, demoDoc, drawHouse, HOUSE_PHOTO } from "./demo.js";
 import { brandMark, icon } from "./icons.js";
 
 const EMPTY = { v: 1, savedAt: 0, profile: { name: "", email: "" }, currentJobId: null,
@@ -113,7 +113,7 @@ function signInScreen(message = "") {
     ${message ? `<p class="err">${esc(message)}</p>` : ""}
     ${a.google ? `<button class="btn brand" data-action="signin" data-kind="google">${brandMark("google")}<span>Sign in with Google</span></button>` : ""}
     ${a.microsoft ? `<button class="btn brand" data-action="signin" data-kind="microsoft">${brandMark("microsoft")}<span>Sign in with Microsoft</span></button>` : ""}
-    ${any ? `<p class="trust">${icon("lock", 16)}<span>Your data stays in your own ${drive}.</span></p>`
+    ${any ? `<p class="trust">${icon("lock", 16)}<span>Step 1 of 2. Your records save to your own ${drive}, so you need that account.</span></p>`
       : `<button class="btn gold" data-action="signin" data-kind="local">Try it now: Demo mode</button>
       <p class="note">Demo mode saves on this phone only. Google sign-in switches on once Tradie Desk is set up.</p>`}
     <p class="note fine">${icon("shield", 15)} We hold none of your data. <a href="privacy.html">Privacy</a></p>`,
@@ -121,14 +121,15 @@ function signInScreen(message = "") {
 }
 
 function licenceScreen(message = "") {
-  return welcome("One last step", "Type the licence code from your Tradie Desk download.", `
+  return welcome("Step 2 of 2: licence code", "Type the code from your Tradie Desk download.", `
     <label class="label-sm" for="licence-code">${icon("key", 18)} Licence code</label>
     <input type="text" id="licence-code" class="code-input" autocomplete="off" autocapitalize="characters" spellcheck="false"
       placeholder="TD-XXXX-XXXX-XXXX">
     ${message ? `<p class="err">${esc(message)}</p>` : ""}
     <button class="btn primary" data-action="licence">Unlock Tradie Desk</button>
     <p class="trust">${icon("lock", 16)}<span>You only do this once.</span></p>
-    <p class="note fine">No code yet? <a href="https://f50b1q-kg.myshopify.com/collections/all">Get Tradie Desk</a> · <a href="privacy.html">Privacy</a></p>`);
+    <p class="note">Where is my code? On the first page of your Tradie Desk download. Etsy: Purchases, then Download files. Shopify: your order email.</p>
+    <p class="note fine"><a href="privacy.html">Privacy</a></p>`);
 }
 
 async function unlock() {
@@ -147,6 +148,7 @@ function jobCard(job) {
   const s = L.jobStats(doc, job.id);
   const done = L.isFinished(job);
   const cover = job.photos?.[0]; // the house photo taken when the job was set up
+  const spend = L.jobSpend(doc.receipts, job.id);
   return `<section class="card job-card">
     ${cover ? `<a class="job-cover" href="#/jobs" tabindex="-1" aria-hidden="true"><img data-photo="${esc(cover)}" alt=""></a>` : ""}
     <a class="job-head" href="#/jobs" aria-label="Current job: ${esc(job.name)}. Change job">
@@ -160,6 +162,7 @@ function jobCard(job) {
       <a href="#/list/defects" class="${s.open ? "" : "zero"}"><b>${s.open}</b><span>Open ${s.open === 1 ? "defect" : "defects"}</span></a>
       <a href="#/list/defects" class="${s.late ? "warn" : "zero"}"><b>${s.late}</b><span>Late</span></a>
     </div>
+    ${spend ? `<a class="spent" href="#/list/receipts">${icon("receipts", 16)}<span>Spent on this job</span><b>${money(spend)}</b></a>` : ""}
     <div class="job-acts"><a class="btn quiet sm" href="#/jobs">${icon("swap", 18)} Change job</a>
     ${done ? `<button class="btn finish sm" data-action="reopen-job" data-id="${esc(job.id)}">${icon("reopen", 18)} Reopen job</button>`
       : `<button class="btn finish sm" data-action="finish-job" data-id="${esc(job.id)}">${icon("check", 18)} Finish job</button>`}</div>
@@ -185,6 +188,8 @@ function homeScreen() {
   const recent = job ? L.recentEntries(doc, job.id, 4) : [];
   return `<header class="hero bleed"><div class="hero-row"><img src="icons/icon-192.png" alt="" width="28" height="28"><span>Tradie Desk</span></div>
       <h1>G'day${name ? ` ${esc(name)}` : ""}</h1><p>${esc(date)}</p></header>
+    ${attn ? `<button class="banner" data-action="reconnect">${icon("cloud", 20)}<span><b>Drive backup paused.</b> Your work is safe on this phone. Tap to reconnect.</span></button>` : ""}
+    ${installCard()}
     ${jobCard(job)}
     <h2 class="sec-h">Quick access</h2>
     <nav class="quick" aria-label="Quick access">${quick.map(([k, href]) =>
@@ -192,6 +197,20 @@ function homeScreen() {
     ${recent.length ? `<h2 class="sec-h">Recent on this job</h2><ul class="list group card">${recent.map(recentRow).join("")}</ul>` : ""}
     <button class="status-line ${attn ? "attn" : ""}" data-action="reconnect">${icon("cloud", 16)}<span id="status">${esc(store.status())}</span></button>
     ${tabbar("home")}`;
+}
+
+const INSTALL_KEY = "td-install-card-seen";
+const seenInstallCard = () => { try { return Boolean(localStorage.getItem(INSTALL_KEY)); } catch { return true; } };
+/** Until the app is on the home screen, a phone browser can throw its stored data away: say so once. */
+function installCard() {
+  const ua = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/.test(ua);
+  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  if (DEMO || standalone || !(ios || /Android/.test(ua)) || seenInstallCard()) return "";
+  const how = ios ? "Tap Share, then Add to Home Screen." : "Tap the menu (three dots), then Install app.";
+  return `<section class="card install"><span class="q-ic">${icon("download", 24)}</span><span class="txt"><b>Put Tradie Desk on your home screen</b>
+    <span>It opens like an app and keeps working with no signal. ${how}</span></span>
+    <button class="btn quiet sm" data-action="hide-install">Got it</button></section>`;
 }
 
 function addScreen() {
@@ -354,23 +373,30 @@ function fields(kind) {
   const places = uniq(doc.trips.map((t) => t.where));
   const reasons = uniq(["Pick up materials", "Work on job", "Quote visit", "Dump site waste", ...doc.trips.map((t) => t.why)]);
   const suppliers = uniq(doc.receipts.map((m) => m.supplier));
+  // One-tap buttons above a box: what was typed before on this job, most used first.
+  const taps = (list, k, extra = () => ({})) => L.pastValues(list, k).map((p) => ({ label: p.value, set: { [k]: p.value, ...extra(p.latest) } }));
+  const lastDiary = last(forJob("diary"));
+  const crew = [...(lastDiary?.who ? [{ label: `Same crew as last time: ${lastDiary.who}`, set: { who: lastDiary.who } }] : []),
+    ...L.pastValues(forJob("diary").flatMap((e) => L.crewNames(e.who).map((name) => ({ date: e.date, name }))), "name")
+      .map((p) => ({ label: p.value, set: { who: p.value }, append: true }))];
+  const jobOptions = [["", "No job"], ...[...doc.jobs].sort((a, b) => Number(L.isFinished(a)) - Number(L.isFinished(b)) || a.name.localeCompare(b.name)).map((j) => [j.id, j.name])];
   const F = {
     diary: [
       { k: "date", label: "Date", type: "date" },
       { k: "weather", label: "Weather", type: "chips", options: L.WEATHER },
       { k: "work", label: "Work done today", type: "area" },
       { k: "photos", label: "Photos", type: "photos" },
-      { k: "who", label: "Who was on site", type: "text" },
+      { k: "who", label: "Who was on site", type: "text", taps: crew },
       { more: true, k: "hoursLost", label: "Hours lost", type: "num", step: "0.5" },
       { more: true, k: "instructions", label: "Client instructions / changes", type: "area" },
       { more: true, k: "delays", label: "Delays / problems", type: "area" },
       { more: true, k: "variation", label: "Variation needed?", type: "yesno" },
     ],
     defects: [
-      { k: "room", label: "Room / area", type: "text", list: rooms },
+      { k: "room", label: "Room / area", type: "text", list: rooms, taps: taps(forJob("defects"), "room") },
       { k: "what", label: "What's wrong", type: "area" },
       { k: "photos", label: "Photos", type: "photos" },
-      { k: "who", label: "Who fixes it", type: "text", list: whos },
+      { k: "who", label: "Who fixes it", type: "text", list: whos, taps: taps(forJob("defects"), "who") },
       { k: "fixBy", label: "Fix by", type: "date" },
       { k: "status", label: "Status", type: "chips", options: L.STATUSES },
       { more: true, k: "foundOn", label: "Found on", type: "date" },
@@ -386,9 +412,10 @@ function fields(kind) {
     receipts: [
       { k: "photos", label: "Photo of the receipt", type: "photos" },
       { k: "amount", label: "Amount paid (incl. GST)", type: "num", step: "0.01" },
-      { k: "supplier", label: "Supplier", type: "text", list: suppliers },
+      { k: "supplier", label: "Supplier", type: "text", list: suppliers, taps: taps(doc.receipts, "supplier", (m) => ({ category: m.category, hasGst: m.hasGst })) },
       { k: "category", label: "Category", type: "chips", options: L.CATS },
       { k: "hasGst", label: "Has GST?", type: "yesno" },
+      { k: "jobId", label: "Job", type: "select", options: jobOptions },
       { more: true, k: "date", label: "Date", type: "date" },
       { more: true, k: "whatFor", label: "What for", type: "text" },
     ],
@@ -412,13 +439,17 @@ function fields(kind) {
 
 function defaults(kind) {
   const today = L.today();
-  if (kind === "diary") return { date: today, weather: "Fine", hoursLost: 0, who: last(forJob("diary"))?.who || "", variation: false, photos: [] };
+  if (kind === "diary") {
+    const todays = last(doc.diary.filter((e) => e.date === today));
+    return { date: today, weather: todays?.weather || "Fine", hoursLost: 0, who: last(forJob("diary"))?.who || "", variation: false, photos: [] };
+  }
   if (kind === "defects") {
     const no = Math.max(0, ...forJob("defects").map((d) => Number(d.no) || 0)) + 1;
-    return { no, foundOn: today, status: "Open", fixedOn: "", photos: [] };
+    const same = nextDefect; nextDefect = {};
+    return { no, foundOn: today, status: "Open", fixedOn: "", photos: [], ...same };
   }
   if (kind === "trips") return { date: today, odoStart: last(doc.trips, "odoEnd")?.odoEnd ?? null, odoEnd: null };
-  if (kind === "receipts") return { date: today, category: last(doc.receipts)?.category || "Materials", hasGst: true, photos: [] };
+  if (kind === "receipts") return { date: today, category: last(doc.receipts)?.category || "Materials", hasGst: true, photos: [], jobId: doc.currentJobId || "" };
   if (kind === "jobs") return { startDate: today, photos: [] };
   return {};
 }
@@ -432,6 +463,7 @@ function input(f, v) {
     return `<input type="number" id="${id}" name="${f.k}" value="${esc(v)}" min="0" step="${f.step || "1"}" inputmode="${f.step ? "decimal" : "numeric"}">`;
   }
   if (f.type === "area") return `<textarea id="${id}" name="${f.k}" rows="3">${esc(v)}</textarea>`;
+  if (f.type === "select") return `<select id="${id}" name="${f.k}">${f.options.map(([val, text]) => `<option value="${esc(val)}" ${val === (v ?? "") ? "selected" : ""}>${esc(text)}</option>`).join("")}</select>`;
   if (f.type === "chips" || f.type === "yesno") {
     const opts = f.type === "yesno" ? [["yes", "Yes"], ["no", "No"]] : f.options.map((o) => [o, o]);
     const cur = f.type === "yesno" ? (v ? "yes" : "no") : v;
@@ -449,7 +481,9 @@ function input(f, v) {
 function field(f, rec, errs) {
   const labelTag = ["chips", "yesno", "photos"].includes(f.type) ? `<div class="label" id="f-${f.k}">` : `<label for="f-${f.k}">`;
   const close = labelTag.startsWith("<div") ? "</div>" : "</label>";
-  return `<div class="field ${errs[f.k] ? "bad" : ""}">${labelTag}${esc(f.label)}${close}${input(f, rec[f.k])}
+  const taps = f.taps?.length ? `<div class="chips taps">${f.taps.map((t, i) =>
+    `<button class="btn quiet sm" type="button" data-action="fill" data-k="${esc(f.k)}" data-i="${i}">${esc(t.label)}</button>`).join("")}</div>` : "";
+  return `<div class="field ${errs[f.k] ? "bad" : ""}">${labelTag}${esc(f.label)}${close}${taps}${input(f, rec[f.k])}
     ${errs[f.k] ? `<div class="err">${esc(errs[f.k])}</div>` : ""}</div>`;
 }
 
@@ -470,6 +504,7 @@ function formScreen(kind, id, errs = {}) {
     <form id="form" novalidate>
       <div class="card form-card">${kind === "trips" && isNew ? pastTripButtons() : ""}${main.map((f) => field(f, draft.rec, errs)).join("")}
       ${more.length ? `<details class="fold more" ${moreOpen ? "open" : ""}><summary><span>More details</span>${icon("down", 20)}</summary>${more.map((f) => field(f, draft.rec, errs)).join("")}</details>` : ""}</div>
+      ${kind === "defects" ? `<button class="btn quiet" type="button" data-action="save-another">${icon("plus", 18)} Save &amp; add another in this room</button>` : ""}
       ${!isNew && kind !== "ute" ? `<button class="btn text" type="button" data-action="delete">${icon("trash", 18)} Delete this ${AREAS[kind].one.toLowerCase()}</button>` : ""}
       <div class="savebar"><button class="btn primary" type="submit">${icon("check", 20)} Save</button></div>
     </form>`;
@@ -481,6 +516,18 @@ function pastTripButtons() {
   if (!past.length) return "";
   return `<div class="field"><div class="label">Same trip as before?</div><div class="chips">${past.map((t, i) =>
     `<button class="btn quiet sm" type="button" data-action="use-trip" data-i="${i}">${esc(t.where)} · ${t.km.toLocaleString()} km</button>`).join("")}</div></div>`;
+}
+
+let nextDefect = {}; // room and trade carried into the next defect after "Save & add another"
+
+function fillField(k, i) {
+  const tap = fields(draft.kind).find((f) => f.k === k)?.taps?.[i];
+  if (!tap) return;
+  const rec = readForm();
+  const have = L.crewNames(rec[k]);
+  const set = tap.append && have.length ? { [k]: have.includes(tap.set[k]) ? rec[k] : `${rec[k]}, ${tap.set[k]}` } : tap.set;
+  draft = { ...draft, rec: { ...rec, ...set }, dirty: true };
+  render();
 }
 
 function useTrip(i) {
@@ -506,7 +553,7 @@ function readForm() {
   return rec;
 }
 
-async function saveForm() {
+async function saveForm(another = false) {
   const { kind } = draft;
   const rec = readForm();
   draft = { ...draft, rec };
@@ -527,6 +574,11 @@ async function saveForm() {
   }
   if (!(await commit(next, "Saved"))) return;
   if (kind === "jobs" && !draft.rec.id) { draft = null; return location.replace("#/"); } // new job: straight to its tiles
+  if (another) {
+    nextDefect = { room: rec.room, who: rec.who };
+    draft = null;
+    return location.hash === "#/edit/defects/new" ? render() : go("#/edit/defects/new");
+  }
   goBack();
 }
 
@@ -594,7 +646,6 @@ const CALC_ICONS = { concreteSlab: "layers", concreteFooting: "footing", concret
   checkSquare: "pitch", tiles: "brick", fencing: "fence", retainingWall: "layers", bulkFill: "layers", fall: "pitch" };
 const calcIcon = (id) => CALC_ICONS[id] || "calcs";
 
-const buyButton = () => `<a class="btn primary auto" href="${esc(CONFIG.shopUrl)}" target="_blank" rel="noopener">Get the full app</a>`;
 
 function calcsScreen() {
   const job = currentJob();
@@ -609,8 +660,8 @@ function calcsScreen() {
       : `<div class="card empty-row">${tile("calcs")}<span class="txt"><span class="t">Nothing saved yet</span><span class="s">Open a calc and tap "Save to job".</span></span>
         <a class="btn quiet sm" href="#/calc/${esc(CALCS[0].id)}">Try one</a></div>`}` : "";
   return `${bar("Calcs", { sub: "Answers update as you type" })}${savedHtml}
-    ${groups.map(([name, list]) => `<h2 class="sec-h">${esc(name)}</h2><ul class="list group card">${list.map((c) => `<li><a class="row ${calcLocked(c.id) ? "locked" : ""}" href="#/calc/${c.id}">${tile(calcIcon(c.id))}
-      <span class="txt"><span class="t">${esc(c.name)}</span><span class="s">${calcLocked(c.id) ? "In the full app" : esc(c.description)}</span></span>${icon(calcLocked(c.id) ? "lock" : "chevron", 18)}</a></li>`).join("")}</ul>`).join("")}
+    ${groups.map(([name, list]) => `<h2 class="sec-h">${esc(name)}</h2><ul class="list group card">${list.map((c) => `<li><a class="row" href="#/calc/${c.id}">${tile(calcIcon(c.id))}
+      <span class="txt"><span class="t">${esc(c.name)}</span><span class="s">${esc(c.description)}</span></span>${icon("chevron", 18)}</a></li>`).join("")}</ul>`).join("")}
     ${tabbar("calcs")}`;
 }
 
@@ -641,7 +692,6 @@ function calcResults(calc, inputs) {
 function calcScreen(id, savedId) {
   const calc = findCalc(id);
   if (!calc) return `${bar("Not found", { back: "#/calcs" })}${emptyState("calcs", "That calc has gone", "Pick another one from the Calcs list.", `<a class="btn primary auto" href="#/calcs">All calcs</a>`)}`;
-  if (calcLocked(id)) return `${bar(calc.name, { back: "#/calcs" })}${emptyState("calcs", "This one is in the full app", `The demo has ${plural(CALCS.filter((c) => !calcLocked(c.id)).length, "calc")} to try. The full app has all ${CALCS.length}, each with a drawing.`, buyButton())}${tabbar("calcs")}`;
   const saved = savedId ? doc.calcs.find((c) => c.id === savedId) : null;
   const inputs = (saved && toMm(saved.inputs)) || Object.fromEntries(calc.fields.filter((fl) => fl.default !== undefined).map((fl) => [fl.key, fl.default]));
   const job = currentJob();
@@ -820,6 +870,9 @@ app.addEventListener("click", async (e) => {
     return;
   }
   if (action === "use-trip") return useTrip(Number(el.dataset.i));
+  if (action === "fill") return fillField(el.dataset.k, Number(el.dataset.i));
+  if (action === "save-another") return saveForm(true);
+  if (action === "hide-install") { try { localStorage.setItem(INSTALL_KEY, "1"); } catch { /* private mode: card comes back next open */ } return render(); }
   if (action === "rm-photo") {
     draft = { ...draft, rec: { ...readForm(), photos: draft.rec.photos.filter((p) => p !== el.dataset.id) }, dirty: true };
     return render();

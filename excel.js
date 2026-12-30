@@ -4,7 +4,7 @@ import * as L from "./logic.js";
 
 const WIDTHS = {
   diary: [12, 15, 9, 24, 32, 32, 28, 16, 11], defects: [6, 16, 34, 16, 12, 12, 13, 12, 10, 8],
-  trips: [12, 15, 15, 32, 9, 26, 22], receipts: [12, 18, 24, 20, 14, 14, 13], labels: [40, 44], calcs: [12, 24, 60, 70],
+  trips: [12, 15, 15, 32, 9, 26, 22], receipts: [12, 18, 24, 20, 14, 14, 13, 24], labels: [40, 44], calcs: [12, 24, 60, 70],
 };
 
 function book(sheets) {
@@ -35,7 +35,7 @@ const uteBook = (doc) => book([
 ]);
 const moneyBook = (doc) => book([
   ["Setup", L.setupAoa(doc.profile), WIDTHS.labels],
-  ["Money Out", L.receiptsAoa(doc.receipts), WIDTHS.receipts],
+  ["Money Out", L.receiptsAoa(doc.receipts, doc.jobs), WIDTHS.receipts],
 ]);
 
 /** Builds every export the app offers. Returns [{ file, wb, label }]. */

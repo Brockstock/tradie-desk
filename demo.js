@@ -3,8 +3,6 @@
 import { serialToYmd, ymdToSerial } from "./logic.js";
 
 export const DEMO = new URLSearchParams(globalThis.location?.search || "").has("demo");
-export const DEMO_CALCS = ["concreteSlab", "stairs", "wallFraming", "paint"];
-export const calcLocked = (id, demo = DEMO) => demo && !DEMO_CALCS.includes(id);
 export const HOUSE_PHOTO = "demo-house";
 
 /** Sample jobs dated around today, so the demo never looks stale. */

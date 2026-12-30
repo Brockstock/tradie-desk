@@ -22,6 +22,22 @@ test("trip km and business-use %", () => {
   assert.deepEqual(L.pastTrips([]), []);
 });
 
+test("pastValues: most used first, last spelling wins, latest record attached; crewNames splits a crew line; jobSpend sums a job", () => {
+  const receipts = [
+    { date: "2026-01-01", supplier: "Bunnings", category: "Materials", hasGst: true, amount: 50, jobId: "a" },
+    { date: "2026-01-03", supplier: "BP Oxley", category: "Fuel", hasGst: true, amount: 90 },
+    { date: "2026-01-05", supplier: "bunnings", category: "Tools & equipment", hasGst: false, amount: 20.5, jobId: "a" },
+    { date: "2026-01-06", supplier: "", amount: 5, jobId: "a" },
+  ];
+  const past = L.pastValues(receipts, "supplier");
+  assert.deepEqual(past.map((p) => [p.value, p.n, p.latest.category]), [["bunnings", 2, "Tools & equipment"], ["BP Oxley", 1, "Fuel"]]);
+  assert.deepEqual(L.pastValues([{ foundOn: "2026-02-01", room: "Bathroom" }, { foundOn: "2026-02-02", room: " Kitchen " }], "room").map((p) => p.value), ["Bathroom", "Kitchen"]);
+  assert.deepEqual(L.crewNames("Me, Dave and Jono & Sam + Kel"), ["Me", "Dave", "Jono", "Sam", "Kel"]);
+  assert.deepEqual(L.crewNames(""), []);
+  assert.equal(L.jobSpend(receipts, "a"), 75.5);
+  assert.equal(L.jobSpend(receipts, ""), 0);
+});
+
 test("late defect rule: open and past fix-by date only", () => {
   const d = { status: "Open", fixBy: "2026-12-01", foundOn: "2026-11-20" };
   assert.equal(L.isLate(d, "2026-12-02"), true);
@@ -76,16 +92,17 @@ test("export column order and header row match the Excel packs", () => {
   assert.deepEqual(headerOf(L.tripsAoa([]), "trips"),
     ["Date", "Odometer start", "Odometer end", "Where to", "Km", "Why (business reason)", "Check"]);
   assert.deepEqual(headerOf(L.receiptsAoa([]), "receipts"),
-    ["Date", "Supplier", "What for", "Category", "Amount paid", "Has GST? (blank = Yes)", "GST credit"]);
+    ["Date", "Supplier", "What for", "Category", "Amount paid", "Has GST? (blank = Yes)", "GST credit", "Job"]);
   assert.equal(L.HEADER_ROW.diary, 7);
   assert.equal(L.HEADER_ROW.trips, 4);
 });
 
 test("export rows put values in the right columns, with pack formulas", () => {
   const aoa = L.receiptsAoa([{ date: "2026-12-01", supplier: "Bunnings", whatFor: "Screws", category: "Materials",
-    amount: 110, hasGst: true }, { date: "2026-11-01", supplier: "Bank", whatFor: "Fee", category: "Bank fees", amount: 30, hasGst: false }]);
+    amount: 110, hasGst: true, jobId: "j1" }, { date: "2026-11-01", supplier: "Bank", whatFor: "Fee", category: "Bank fees", amount: 30, hasGst: false }], [{ id: "j1", name: "Smith reno" }]);
   const [first, second] = aoa.slice(L.HEADER_ROW.receipts);
   assert.equal(first[1], "Bank"); // sorted by date
+  assert.deepEqual([first[7], second[7]], [null, "Smith reno"]);
   assert.equal(first[5], "No");
   assert.equal(second[6].v, 10);
   assert.match(second[6].f, /E6\/11/); // second data row is Excel row 6
