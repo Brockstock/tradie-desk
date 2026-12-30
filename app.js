@@ -468,11 +468,28 @@ function formScreen(kind, id, errs = {}) {
   const backTo = kind === "jobs" ? "#/jobs" : kind === "ute" ? "#/list/trips" : `#/list/${kind}`;
   return `${bar(isNew ? `New ${AREAS[kind].one.toLowerCase()}` : AREAS[kind].one, { back: backTo, sub: AREAS[kind].perJob ? currentJob()?.name : "" })}
     <form id="form" novalidate>
-      <div class="card form-card">${main.map((f) => field(f, draft.rec, errs)).join("")}
+      <div class="card form-card">${kind === "trips" && isNew ? pastTripButtons() : ""}${main.map((f) => field(f, draft.rec, errs)).join("")}
       ${more.length ? `<details class="fold more" ${moreOpen ? "open" : ""}><summary><span>More details</span>${icon("down", 20)}</summary>${more.map((f) => field(f, draft.rec, errs)).join("")}</details>` : ""}</div>
       ${!isNew && kind !== "ute" ? `<button class="btn text" type="button" data-action="delete">${icon("trash", 18)} Delete this ${AREAS[kind].one.toLowerCase()}</button>` : ""}
       <div class="savebar"><button class="btn primary" type="submit">${icon("check", 20)} Save</button></div>
     </form>`;
+}
+
+/** "Same trip as last time" buttons: one tap fills where, why and the odometer end from the previous run. */
+function pastTripButtons() {
+  const past = L.pastTrips(doc.trips);
+  if (!past.length) return "";
+  return `<div class="field"><div class="label">Same trip as before?</div><div class="chips">${past.map((t, i) =>
+    `<button class="btn quiet sm" type="button" data-action="use-trip" data-i="${i}">${esc(t.where)} · ${t.km.toLocaleString()} km</button>`).join("")}</div></div>`;
+}
+
+function useTrip(i) {
+  const t = L.pastTrips(doc.trips)[i];
+  if (!t) return;
+  const rec = readForm();
+  const odoEnd = typeof rec.odoStart === "number" ? rec.odoStart + t.km : rec.odoEnd;
+  draft = { ...draft, rec: { ...rec, where: t.where, why: t.why || rec.why, odoEnd }, dirty: true };
+  render();
 }
 
 /** Reads the form into a new record (draft.rec is never mutated). */
@@ -802,6 +819,7 @@ app.addEventListener("click", async (e) => {
     if (await commit({ ...doc, defects: next })) render();
     return;
   }
+  if (action === "use-trip") return useTrip(Number(el.dataset.i));
   if (action === "rm-photo") {
     draft = { ...draft, rec: { ...readForm(), photos: draft.rec.photos.filter((p) => p !== el.dataset.id) }, dirty: true };
     return render();

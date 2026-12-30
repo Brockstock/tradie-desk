@@ -84,6 +84,14 @@ export function businessUse(trips, ute = {}) {
   return { bizKm, totalKm, pct };
 }
 
+/** Places driven to before, newest first, each with the km and reason of its latest trip: one tap repeats a trip. */
+export function pastTrips(trips, max = 6) {
+  const seen = new Set();
+  return [...trips].sort((a, b) => String(b.date).localeCompare(String(a.date)))
+    .filter((t) => t.where && tripKm(t) > 0 && !seen.has(t.where.trim().toLowerCase()) && seen.add(t.where.trim().toLowerCase()))
+    .slice(0, max).map((t) => ({ where: t.where.trim(), km: tripKm(t), why: t.why || "" }));
+}
+
 export const gstOf = (amount, hasGst) => (hasGst && isNum(amount) ? round2(amount / 11) : 0);
 
 export const isLate = (d, now = today()) => d.status === "Open" && isYmd(d.fixBy) && now > d.fixBy;

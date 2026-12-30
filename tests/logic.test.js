@@ -11,6 +11,15 @@ test("trip km and business-use %", () => {
   assert.equal(L.businessUse(trips, { startOdo: 1000 }).pct, 200 / 300);
   assert.equal(L.businessUse(trips, {}).pct, 0);
   assert.equal(L.businessUse([{ odoStart: 0, odoEnd: 500 }], { startOdo: 0, endOdo: 100 }).pct, 1);
+  const log = [
+    { date: "2026-01-02", where: "Bunnings Oxley", odoStart: 100, odoEnd: 130, why: "Pick up materials" },
+    { date: "2026-01-05", where: "12 Main St", odoStart: 130, odoEnd: 164, why: "Work on job" },
+    { date: "2026-01-09", where: "bunnings oxley ", odoStart: 164, odoEnd: 190, why: "Pick up materials" },
+    { date: "2026-01-10", where: "", odoStart: 190, odoEnd: 200, why: "" },
+    { date: "2026-01-11", where: "Dump", odoStart: 200, odoEnd: null, why: "" },
+  ];
+  assert.deepEqual(L.pastTrips(log), [{ where: "bunnings oxley", km: 26, why: "Pick up materials" }, { where: "12 Main St", km: 34, why: "Work on job" }]);
+  assert.deepEqual(L.pastTrips([]), []);
 });
 
 test("late defect rule: open and past fix-by date only", () => {
