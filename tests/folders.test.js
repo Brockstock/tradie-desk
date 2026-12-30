@@ -5,14 +5,14 @@ import { createDriveFolders } from "../storage/drive-folders.js";
 
 const doc0 = () => ({
   profile: { name: "Keys Building" }, ute: {}, trips: [], receipts: [],
-  jobs: [{ id: "j1", name: "Smith reno", address: "12 Main St, Ekibin" }, { id: "j2", name: "Deck/Pergola?" }],
+  jobs: [{ id: "j1", name: "Smith reno", address: "12 Main St, Woolloongabba" }, { id: "j2", name: "Deck/Pergola?" }],
   diary: [{ id: "d1", jobId: "j1", date: "2026-12-28", work: "Strip out", photos: ["p1", "p2"] },
     { id: "d2", jobId: "j1", date: "2026-12-27", work: "Set up", photos: ["p3"] }],
   defects: [{ id: "x1", jobId: "j1", no: 3, room: "Kitchen", what: "Chip", photos: ["p4", "p5"] }],
 });
 
 test("folder names: job + address, sanitised, finished date added", () => {
-  assert.equal(L.jobFolderName({ name: "Smith reno", address: "12 Main St, Ekibin" }), "Smith reno - 12 Main St, Ekibin");
+  assert.equal(L.jobFolderName({ name: "Smith reno", address: "12 Main St, Woolloongabba" }), "Smith reno - 12 Main St, Woolloongabba");
   assert.equal(L.jobFolderName({ name: "Deck/Pergola?" }), "Deck Pergola");
   assert.equal(L.jobFolderName({ name: "  ", address: "" }), "Job");
   assert.equal(L.jobFolderName({ name: "A", address: "B", finishedAt: "2026-12-28" }), "A - B (Finished 28-12-2026)");
@@ -93,8 +93,8 @@ test("Drive copy: makes Jobs/<job> with the Excel file and named photos", async 
   assert.equal(res.ok, true);
   assert.deepEqual(res.synced, L.mirrorFingerprints(doc));
   const [jobs] = drive.byName("Jobs", drive.root);
-  assert.deepEqual(drive.children(jobs.id), ["Deck Pergola", "Smith reno - 12 Main St, Ekibin"]);
-  const [smith] = drive.byName("Smith reno - 12 Main St, Ekibin");
+  assert.deepEqual(drive.children(jobs.id), ["Deck Pergola", "Smith reno - 12 Main St, Woolloongabba"]);
+  const [smith] = drive.byName("Smith reno - 12 Main St, Woolloongabba");
   assert.deepEqual(drive.children(smith.id), ["Photos", "Site Diary & Defects - Smith reno.xlsx"]);
   const [photos] = drive.byName("Photos", smith.id);
   assert.deepEqual(drive.children(photos.id), ["2026-12-27 Diary 1.jpg", "2026-12-28 Diary 1.jpg", "2026-12-28 Diary 2.jpg",
@@ -123,16 +123,16 @@ test("Drive copy: updates in place, renames on finish and reopen, never duplicat
   assert.equal(drive.files.get(xlsxId).content, build(edited, "j1"));
 
   // finish: folder renamed, same folder id
-  const smithId = drive.byName("Smith reno - 12 Main St, Ekibin")[0].id;
+  const smithId = drive.byName("Smith reno - 12 Main St, Woolloongabba")[0].id;
   const finished = { ...edited, jobs: L.setFinished(edited.jobs, "j1", true, "2026-12-28") };
   ({ synced } = await folders.sync(finished, synced, build));
-  assert.equal(drive.files.get(smithId).name, "Smith reno - 12 Main St, Ekibin (Finished 28-12-2026)");
+  assert.equal(drive.files.get(smithId).name, "Smith reno - 12 Main St, Woolloongabba (Finished 28-12-2026)");
   assert.equal(drive.files.get(xlsxId).content, build(finished, "j1"));
 
   // reopen with a fresh app (empty cache, e.g. another phone): found by tag, renamed back, still no duplicates
   const reopened = { ...finished, jobs: L.setFinished(finished.jobs, "j1", false) };
   await setup(drive).sync(reopened, {}, build);
-  assert.equal(drive.files.get(smithId).name, "Smith reno - 12 Main St, Ekibin");
+  assert.equal(drive.files.get(smithId).name, "Smith reno - 12 Main St, Woolloongabba");
   assert.equal(drive.files.size, count);
   assert.equal(drive.calls.filter((c) => c.startsWith("DELETE")).length, 0);
 });
